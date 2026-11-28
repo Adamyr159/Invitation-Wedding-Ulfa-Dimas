@@ -37,6 +37,7 @@ import {
 import { GununganCrest, JavaneseSectionDivider } from './components/JavaneseOrnaments';
 import { PinGateModal, SakuraPetalShower, SakuraFloralCluster } from './components/PinGateModal';
 import { SmartImage, preloadPhoto } from './components/SmartImage';
+import { BuktiFile, prepareBuktiFile } from './utils/buktiUpload';
 
 /** Tamu sementara sebelum PIN diverifikasi */
 const PLACEHOLDER_GUEST: GuestEntry = {
@@ -49,9 +50,11 @@ const PLACEHOLDER_GUEST: GuestEntry = {
 };
 
 const RSVP_SESSIONS = [
-  { value: 'Akad Nikah & Resepsi', label: 'Akad Nikah & Resepsi' },
-  { value: 'Resepsi Saja', label: 'Resepsi Saja (11.00 – 18.00 WIB)' },
-  { value: 'Akad Nikah Saja', label: 'Akad Nikah Saja (09.00 WIB – Selesai)' },
+  { value: 'Akad Nikah & Resepsi', label: 'Akad Nikah & Resepsi (Sabtu, 12 Des)' },
+  { value: 'Resepsi Saja', label: 'Resepsi Saja (Sabtu, 12 Des · 11.00 WIB – 18.00 WIB)' },
+  { value: 'Akad Nikah Saja', label: 'Akad Nikah Saja (Sabtu, 12 Des · 09.00 WIB – Selesai)' },
+  { value: 'Unduh Mantu', label: 'Unduh Mantu (Sabtu, 19 Des · 09.00 WIB – 18.00 WIB)' },
+  { value: 'Semua Acara', label: 'Semua Acara (Akad, Resepsi & Unduh Mantu)' },
 ];
 
 const JOURNEY_STOPS = [
@@ -226,13 +229,18 @@ export default function App() {
   const [giftTarget, setGiftTarget] = useState<string>(
     `${INITIAL_BANK_ACCOUNTS[0].namaBank} a/n ${INITIAL_BANK_ACCOUNTS[0].atasNama}`
   );
-  const [giftAmount, setGiftAmount] = useState<string>('');
+  const [giftBukti, setGiftBukti] = useState<BuktiFile | null>(null);
+  const [giftBuktiError, setGiftBuktiError] = useState<string>('');
+  const [isPreparingBukti, setIsPreparingBukti] = useState<boolean>(false);
+  const [isSendingGift, setIsSendingGift] = useState<boolean>(false);
+  const buktiInputRef = useRef<HTMLInputElement | null>(null);
   const [giftMessage, setGiftMessage] = useState<string>('');
   const [giftSubmittedMsg, setGiftSubmittedMsg] = useState<string>('');
 
   // Ucapan
   const [wishSender, setWishSender] = useState<string>('');
-  const [wishStatus, setWishStatus] = useState<'Hadir' | 'Berhalangan'>('Hadir');
+  // Status kehadiran di Buku Tamu otomatis mengikuti RSVP (tidak diisi manual)
+  const [rsvpConfirmedStatus, setRsvpConfirmedStatus] = useState<'Hadir' | 'Berhalangan' | ''>('');
   const [wishContent, setWishContent] = useState<string>('');
   const [wishFilter, setWishFilter] = useState<'all' | 'Hadir' | 'Berhalangan'>('all');
   const [wishSubmittedMsg, setWishSubmittedMsg] = useState<string>('');
@@ -340,6 +348,7 @@ export default function App() {
       catatan: currentNotes,
     });
 
+    setRsvpConfirmedStatus(rsvpStatus);
     setRsvpSubmittedMsg(
       res.message ||
         `Terima kasih ${activeGuest.namaTamu}, konfirmasi kehadiran (${rsvpStatus}) Anda telah tercatat.`
@@ -352,30 +361,59 @@ export default function App() {
     `Kado a/n ${config.penerimaKado}`,
   ];
 
+  const handleBuktiChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files && e.target.files[0];
+    setGiftBuktiError('');
+    if (!file) {
+      setGiftBukti(null);
+      return;
+    }
+    setIsPreparingBukti(true);
+    try {
+      setGiftBukti(await prepareBuktiFile(file));
+    } catch (err) {
+      setGiftBukti(null);
+      setGiftBuktiError(err instanceof Error ? err.message : 'File tidak bisa dibaca.');
+      if (buktiInputRef.current) buktiInputRef.current.value = '';
+    } finally {
+      setIsPreparingBukti(false);
+    }
+  };
+
   const handleGiftSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const senderVal = giftSender.trim();
-    if (!senderVal) return;
-    if (giftType === 'Transfer uang' && !giftAmount.trim()) return;
+    if (!senderVal || isSendingGift || isPreparingBukti) return;
+    if (giftType === 'Transfer uang' && !giftBukti) {
+      setGiftBuktiError('Mohon lampirkan foto/screenshot bukti transfer.');
+      return;
+    }
 
-    const nominalVal =
-      giftType === 'Transfer uang' ? giftAmount.trim() : `Kado fisik${giftAmount.trim() ? ` (${giftAmount.trim()})` : ''}`;
-    setGiftSubmittedMsg('Menyimpan konfirmasi pengiriman...');
+    setIsSendingGift(true);
+    setGiftSubmittedMsg('Mengirim konfirmasi & bukti...');
 
     const res = await submitGiftToSpreadsheet({
       pin: activeGuest.pin,
       namaPengirim: senderVal,
-      metodeTujuan: `${giftType} · ${giftTarget}`,
-      nominalAtauBarang: nominalVal,
+      jenisHadiah: giftType,
+      tujuanPengiriman: giftTarget,
       pesanKonfirmasi: giftMessage.trim() || '-',
+      bukti: giftBukti,
     });
 
-    setGiftAmount('');
-    setGiftMessage('');
+    setIsSendingGift(false);
+    if (res.success) {
+      setGiftMessage('');
+      setGiftBukti(null);
+      if (buktiInputRef.current) buktiInputRef.current.value = '';
+    }
     setGiftSubmittedMsg(
-      res.message || 'Terima kasih banyak, konfirmasi pengiriman tanda kasih Anda telah diterima.'
+      res.message ||
+        (res.success
+          ? 'Terima kasih banyak, konfirmasi pengiriman tanda kasih Anda telah diterima.'
+          : 'Maaf, konfirmasi gagal terkirim. Silakan coba lagi.')
     );
-    setTimeout(() => setGiftSubmittedMsg(''), 6000);
+    if (res.success) setTimeout(() => setGiftSubmittedMsg(''), 6000);
   };
 
   const handleWishSubmit = async (e: React.FormEvent) => {
@@ -389,7 +427,7 @@ export default function App() {
       timestamp: 'Baru saja · WIB',
       pin: activeGuest.pin,
       namaPengirim: senderVal,
-      statusKehadiran: wishStatus,
+      statusKehadiran: rsvpConfirmedStatus,
       isiUcapan: contentVal,
     };
     setWishes((prev) => [newWish, ...prev]);
@@ -399,7 +437,7 @@ export default function App() {
     const res = await submitWishToSpreadsheet({
       pin: activeGuest.pin,
       namaPengirim: senderVal,
-      statusKehadiran: wishStatus,
+      statusKehadiran: rsvpConfirmedStatus,
       isiUcapan: contentVal,
     });
 
@@ -569,8 +607,10 @@ export default function App() {
                     <div className="absolute inset-0 bg-gradient-to-t from-[#26080E]/95 via-[#26080E]/15 to-transparent" />
                     <div className="relative z-10 px-4 pb-5 pt-6 sm:pb-6 text-center">
                       <h1 className="font-serif-jawa text-2xl sm:text-3xl text-[#FAF3E8] font-semibold leading-tight">
-                        Ulfa Azizah <span className="italic font-normal text-[#F3E5AB]">&amp;</span>{' '}
-                        Adimas Nopiyanto
+                        <span className="block">
+                          Ulfa Azizah <span className="italic font-normal text-[#F3E5AB]">&amp;</span>
+                        </span>
+                        <span className="block">Adimas Nopiyanto</span>
                       </h1>
                       <p className="text-xs text-[#F3E5AB] mt-1.5 tracking-wide">{config.tanggalTeksMasehi}</p>
                     </div>
@@ -585,8 +625,11 @@ export default function App() {
               <p className="text-xs uppercase tracking-[0.2em] text-[#D4AF37] font-semibold">
                 Undangan Pernikahan
               </p>
-              <h2 className="font-serif-jawa text-3xl sm:text-5xl font-semibold text-[#F5EFE6] mt-2 tracking-tight">
-                {config.namaLengkapWanita} &amp; {config.namaLengkapPria}
+              <h2 className="font-serif-jawa text-3xl sm:text-5xl font-semibold text-[#F5EFE6] mt-2 tracking-tight leading-tight">
+                <span className="block">
+                  {config.namaLengkapWanita} <span className="italic font-normal text-[#D4AF37]">&amp;</span>
+                </span>
+                <span className="block">{config.namaLengkapPria}</span>
               </h2>
 
               <div className="mt-6 p-5 sm:p-6 rounded-xl bg-[#0D0A08]/90 border border-[#D4AF37]/40 max-w-2xl mx-auto">
@@ -689,7 +732,7 @@ export default function App() {
               Tanpa mengurangi rasa hormat, perkenankan kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara pernikahan kami:
             </p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-10 max-w-3xl mx-auto">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-10 max-w-6xl mx-auto">
             {config.acara.map((ev) => (
               <EventArchCard key={ev.id} event={ev} />
             ))}
@@ -711,42 +754,43 @@ export default function App() {
             </p>
           </div>
 
+          {/* Timeline zig-zag kiri-kanan (sama di HP & desktop) */}
           <div className="relative max-w-4xl mx-auto">
             <div
-              className="hidden md:block absolute left-1/2 top-4 bottom-4 w-px -translate-x-1/2 bg-gradient-to-b from-[#D4AF37]/20 via-[#D4AF37]/65 to-[#D4AF37]/20"
+              className="absolute left-1/2 top-2 bottom-2 w-px -translate-x-1/2 bg-gradient-to-b from-[#D4AF37]/20 via-[#D4AF37]/65 to-[#D4AF37]/20"
               aria-hidden="true"
             />
-            <div className="space-y-8">
+            <div className="space-y-6 sm:space-y-8">
               {LOVE_STORY_ITEMS.map((item, idx) => (
                 <div
                   key={item.id}
-                  className={`relative flex flex-col items-stretch ${
-                    idx % 2 === 0 ? 'md:flex-row' : 'md:flex-row-reverse'
-                  } gap-6 md:gap-10`}
+                  className={`relative flex items-start ${
+                    idx % 2 === 0 ? 'flex-row' : 'flex-row-reverse'
+                  } gap-8 md:gap-12`}
                 >
                   <div
-                    className="hidden md:flex absolute left-1/2 top-8 -translate-x-1/2 z-10 w-9 h-9 rounded-full bg-[#26080E] border-2 border-[#D4AF37] items-center justify-center shadow-[0_0_18px_rgba(212,175,55,0.45)]"
+                    className="flex absolute left-1/2 top-5 sm:top-8 -translate-x-1/2 z-10 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[#26080E] border-2 border-[#D4AF37] items-center justify-center shadow-[0_0_18px_rgba(212,175,55,0.45)]"
                     aria-hidden="true"
                   >
-                    <Heart className="w-3.5 h-3.5 text-[#F3E5AB]" />
+                    <Heart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#F3E5AB]" />
                   </div>
-                  <div className="md:w-1/2">
-                    <div className="bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-2xl p-6 sm:p-7 shadow-[0_16px_40px_rgba(12,2,4,0.55)] h-full">
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <span className="text-[11px] uppercase tracking-[0.2em] font-bold text-[#8B1C29]">
+                  <div className="flex-1 min-w-0">
+                    <div className="bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-xl sm:rounded-2xl p-3.5 sm:p-7 shadow-[0_16px_40px_rgba(12,2,4,0.55)]">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 mb-1.5 sm:mb-2">
+                        <span className="text-[9px] sm:text-[11px] uppercase tracking-[0.16em] sm:tracking-[0.2em] font-bold text-[#8B1C29]">
                           {item.phase}
                         </span>
-                        <span className="px-3 py-0.5 rounded-full bg-[#8B1C29]/10 border border-[#8B1C29]/30 text-[11px] font-semibold text-[#8B1C29]">
+                        <span className="px-2 sm:px-3 py-0.5 rounded-full bg-[#8B1C29]/10 border border-[#8B1C29]/30 text-[9px] sm:text-[11px] font-semibold text-[#8B1C29]">
                           {item.period}
                         </span>
                       </div>
-                      <h3 className="font-serif-jawa text-2xl sm:text-3xl font-bold text-[#2B0910] mt-1">
+                      <h3 className="font-serif-jawa text-lg sm:text-3xl font-bold text-[#2B0910] mt-0.5 sm:mt-1 leading-tight">
                         {item.title}
                       </h3>
-                      <p className="text-xs sm:text-sm text-[#5C232C] mt-3 leading-relaxed">{item.story}</p>
+                      <p className="text-[11px] sm:text-sm text-[#5C232C] mt-2 sm:mt-3 leading-relaxed">{item.story}</p>
                     </div>
                   </div>
-                  <div className="hidden md:block md:w-1/2" aria-hidden="true" />
+                  <div className="flex-1" aria-hidden="true" />
                 </div>
               ))}
             </div>
@@ -1009,6 +1053,9 @@ export default function App() {
                 Berikan ucapan selamat dan doa terbaik Anda untuk pernikahan {config.namaPanggilanWanita} &amp;{' '}
                 {config.namaPanggilanPria}:
               </p>
+              <p className="text-[11px] text-[#B8A898]/80 mt-1">
+                Status kehadiran otomatis mengikuti konfirmasi RSVP Anda.
+              </p>
 
               <form onSubmit={handleWishSubmit} className="mt-6 space-y-4">
                 <div>
@@ -1020,17 +1067,6 @@ export default function App() {
                     required
                     className={inputClass}
                   />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">Konfirmasi Kehadiran</label>
-                  <select
-                    value={wishStatus}
-                    onChange={(e) => setWishStatus(e.target.value as 'Hadir' | 'Berhalangan')}
-                    className={inputClass}
-                  >
-                    <option value="Hadir">Hadir</option>
-                    <option value="Berhalangan">Berhalangan Hadir</option>
-                  </select>
                 </div>
                 <div>
                   <label className="block text-xs text-[#B8A898] mb-1.5">Ucapan &amp; Doa Restu</label>
@@ -1089,8 +1125,12 @@ export default function App() {
                   <article key={w.id} className="bg-[#15100C]/95 border border-[#D4AF37]/20 rounded-2xl p-6">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#B8A898]">
                       <strong className="text-[#F5EFE6] font-semibold text-sm">{w.namaPengirim}</strong>
-                      <span aria-hidden="true">·</span>
-                      <span className="text-[#D4AF37]">{w.statusKehadiran}</span>
+                      {w.statusKehadiran && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-[#D4AF37]">{w.statusKehadiran}</span>
+                        </>
+                      )}
                       <span aria-hidden="true">·</span>
                       <span>{w.timestamp}</span>
                     </div>
@@ -1288,16 +1328,23 @@ export default function App() {
 
                 <div>
                   <label className="block text-xs font-semibold text-[#2B0910] mb-1">
-                    {giftType === 'Transfer uang' ? 'Nominal (jika transfer)' : 'Jenis kado (opsional)'}
+                    {giftType === 'Transfer uang' ? 'Bukti transfer' : 'Foto resi / bukti kirim (opsional)'}
                   </label>
                   <input
-                    type="text"
-                    value={giftAmount}
-                    onChange={(e) => setGiftAmount(e.target.value)}
-                    placeholder={giftType === 'Transfer uang' ? 'Misal: 500.000' : 'Misal: Bedcover'}
-                    required={giftType === 'Transfer uang'}
-                    className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#8B1C29]/30 text-sm text-[#2B0910] focus:outline-none focus:border-[#8B1C29]"
+                    ref={buktiInputRef}
+                    type="file"
+                    accept="image/*,application/pdf"
+                    onChange={handleBuktiChange}
+                    className="w-full text-xs text-[#2B0910] file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-[#8B1C29] file:text-[#FAF3E8] file:text-xs file:font-semibold file:cursor-pointer bg-white border border-[#8B1C29]/30 rounded-lg p-1.5"
                   />
+                  <p className="text-[11px] text-[#5C232C] mt-1">
+                    {isPreparingBukti
+                      ? 'Menyiapkan file...'
+                      : giftBukti
+                        ? `Siap dikirim: ${giftBukti.nama} (${giftBukti.ukuranKb} KB)`
+                        : 'Foto/screenshot (JPG, PNG) atau PDF, maks. 5 MB.'}
+                  </p>
+                  {giftBuktiError && <p className="text-[11px] text-[#B71C1C] mt-1">{giftBuktiError}</p>}
                 </div>
 
                 <div>
@@ -1319,9 +1366,10 @@ export default function App() {
 
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-lg bg-[#1A0408] text-[#FAF3E8] font-semibold text-sm cursor-pointer hover:bg-[#2B0910] transition-colors"
+                  disabled={isSendingGift || isPreparingBukti}
+                  className="w-full py-3 rounded-lg bg-[#1A0408] text-[#FAF3E8] font-semibold text-sm cursor-pointer hover:bg-[#2B0910] transition-colors disabled:opacity-60"
                 >
-                  Konfirmasi
+                  {isSendingGift ? 'Mengirim...' : 'Konfirmasi'}
                 </button>
               </form>
             </div>

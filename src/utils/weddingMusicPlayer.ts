@@ -1,16 +1,12 @@
-// "Jalaraning Tresna" — Woro Endah Wedding Music Player
-// Langsung memutar lagu MP3 "Jalaraning Tresna" begitu PIN berhasil dibuka
-// tanpa suara synthesizer/backsound buatan di awal.
+// Lagu latar undangan Ulfa & Adimas (pilihan revisi: "audio 2")
+// Diputar otomatis & berulang begitu PIN berhasil dibuka.
 
-export const JALARANING_TRESNA_LOCAL_URL = '/audio/jalaraning_tresna.mp3';
+export const WEDDING_SONG_LOCAL_URL = '/audio/lagu-undangan.mp3';
 
-export const JALARANING_TRESNA_VERCEL_URL =
-  'https://invitation-wedding-ulfa-dimas-blush.vercel.app/audio/jalaraning_tresna.mp3';
+export const WEDDING_SONG_VERCEL_URL =
+  'https://invitation-wedding-ulfa-dimas-blush.vercel.app/audio/lagu-undangan.mp3';
 
-const AUDIO_SOURCES = [
-  JALARANING_TRESNA_LOCAL_URL,
-  JALARANING_TRESNA_VERCEL_URL,
-];
+const AUDIO_SOURCES = [WEDDING_SONG_LOCAL_URL, WEDDING_SONG_VERCEL_URL];
 
 class WeddingMusicController {
   private audioEl: HTMLAudioElement | null = null;
@@ -57,7 +53,7 @@ class WeddingMusicController {
   }
 
   /**
-   * Langsung memutar lagu "Jalaraning Tresna - Woro Endah" seketika saat PIN berhasil diverifikasi.
+   * Langsung memutar lagu latar seketika saat PIN berhasil diverifikasi.
    */
   public start() {
     this.preload();

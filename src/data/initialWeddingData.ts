@@ -13,6 +13,7 @@ import {
  */
 
 const MAPS_MASJID_AL_MUBAROK = 'https://maps.app.goo.gl/LgHRWBQuK9qwe6TZ6';
+const MAPS_UNDUH_MANTU = 'https://maps.app.goo.gl/CkDqVw477w3AT65X7';
 
 export const INITIAL_WEDDING_CONFIG: WeddingConfig = {
   namaPanggilanWanita: 'Ulfa',
@@ -45,10 +46,19 @@ export const INITIAL_WEDDING_CONFIG: WeddingConfig = {
       id: 'resepsi',
       judul: 'Resepsi',
       tanggal: 'Sabtu, 12 Desember 2026',
-      waktu: '11.00 – 18.00 WIB',
+      waktu: '11.00 WIB – 18.00 WIB',
       tempat: "Masjid Jami' Al-Mubarok",
       alamat: 'Jl. Raya Lenteng Agung Gg. Masjid, Jakarta Selatan',
       googleMapsUrl: MAPS_MASJID_AL_MUBAROK,
+    },
+    {
+      id: 'unduh-mantu',
+      judul: 'Unduh Mantu',
+      tanggal: 'Sabtu, 19 Desember 2026',
+      waktu: '09.00 WIB – 18.00 WIB',
+      tempat: 'Jl. Penganten Ali',
+      alamat: 'Ciracas, Jakarta Timur',
+      googleMapsUrl: MAPS_UNDUH_MANTU,
     },
   ],
 

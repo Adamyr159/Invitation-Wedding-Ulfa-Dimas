@@ -35,7 +35,8 @@ export interface WishEntry {
   timestamp: string;
   pin: string;
   namaPengirim: string;
-  statusKehadiran: 'Hadir' | 'Berhalangan';
+  /** Kosong jika tamu belum mengisi RSVP */
+  statusKehadiran: 'Hadir' | 'Berhalangan' | '';
   isiUcapan: string;
 }
 

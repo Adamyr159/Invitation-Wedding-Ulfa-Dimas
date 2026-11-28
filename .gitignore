@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# foto mentah dari Drive (versi kompres ada di public/images/revisi)
+foto-asli/

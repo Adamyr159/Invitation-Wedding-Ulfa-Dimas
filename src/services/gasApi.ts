@@ -1,4 +1,5 @@
 import { GuestEntry, WishEntry } from '../types/wedding';
+import type { BuktiFile } from '../utils/buktiUpload';
 
 /**
  * URL Web App Google Apps Script (`exec`) yang terhubung langsung ke Google Sheets "Wedding Ulfa".
@@ -57,7 +58,11 @@ function mapRawWishes(
     pin: w.pin || '-',
     namaPengirim: w.namaPengirim || 'Tamu Undangan',
     statusKehadiran:
-      w.statusKehadiran === 'Berhalangan' ? 'Berhalangan' : 'Hadir',
+      w.statusKehadiran === 'Berhalangan'
+        ? 'Berhalangan'
+        : w.statusKehadiran === 'Hadir'
+          ? 'Hadir'
+          : '',
     isiUcapan: w.isiUcapan || '',
   }));
 }
@@ -180,30 +185,44 @@ export async function submitRsvpToSpreadsheet(payload: {
 
 /**
  * Menyimpan konfirmasi Wedding Gift ke Sheet "WeddingGift".
+ * Bukti transfer (foto/PDF) dikirim sebagai base64 lalu disimpan Code.gs ke folder Google Drive,
+ * dan link file-nya dicatat di kolom "Bukti Transfer".
  */
 export async function submitGiftToSpreadsheet(payload: {
   pin: string;
   namaPengirim: string;
-  metodeTujuan: string;
-  nominalAtauBarang: string;
+  jenisHadiah: string;
+  tujuanPengiriman: string;
   pesanKonfirmasi: string;
+  bukti: BuktiFile | null;
 }): Promise<{ success: boolean; message?: string }> {
   try {
     const res = await postToGasApi<{ success: boolean; message?: string }>({
       action: 'submitGift',
-      payload,
+      payload: {
+        pin: payload.pin,
+        namaPengirim: payload.namaPengirim,
+        jenisHadiah: payload.jenisHadiah,
+        tujuanPengiriman: payload.tujuanPengiriman,
+        pesanKonfirmasi: payload.pesanKonfirmasi,
+        buktiNama: payload.bukti ? payload.bukti.nama : '',
+        buktiMimeType: payload.bukti ? payload.bukti.mimeType : '',
+        buktiBase64: payload.bukti ? payload.bukti.base64 : '',
+      },
     });
     if (res && res.success) {
       return res;
     }
+    return {
+      success: false,
+      message: (res && res.message) || 'Maaf, konfirmasi gagal tersimpan. Silakan coba lagi.',
+    };
   } catch {
-    // Fallback jika belum redeploy
+    return {
+      success: false,
+      message: 'Koneksi terputus saat mengirim bukti. Periksa sinyal Anda lalu coba lagi.',
+    };
   }
-  return {
-    success: true,
-    message:
-      'Terima kasih banyak, konfirmasi pengiriman tanda kasih Anda telah diterima.',
-  };
 }
 
 /**
@@ -212,7 +231,7 @@ export async function submitGiftToSpreadsheet(payload: {
 export async function submitWishToSpreadsheet(payload: {
   pin: string;
   namaPengirim: string;
-  statusKehadiran: 'Hadir' | 'Berhalangan';
+  statusKehadiran: 'Hadir' | 'Berhalangan' | '';
   isiUcapan: string;
 }): Promise<{ success: boolean; wishes?: WishEntry[] }> {
   try {

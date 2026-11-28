@@ -211,12 +211,13 @@ function setupDatabaseSheets() {
       'Timestamp',
       'PIN',
       'Nama Pengirim',
-      'Rekening Bank / Metode Tujuan',
-      'Nominal Transfer / Jenis Kado',
-      'Pesan Konfirmasi',
+      'Jenis Hadiah',
+      'Tujuan Pengiriman',
+      'Pesan',
+      'Bukti Transfer (link Drive)',
       'Status Verifikasi'
     ]);
-    formatHeaderRow(sheetGift, 7);
+    formatHeaderRow(sheetGift, 8);
   }
 
   // 4. Sheet Ucapan
@@ -319,6 +320,44 @@ function submitRsvp(payload) {
   };
 }
 
+/**
+ * Folder Google Drive tempat menyimpan bukti transfer tamu.
+ * Dibuat otomatis 1x di Drive pemilik deployment, ID-nya disimpan di Script Properties.
+ */
+const GIFT_FOLDER_NAME = 'Bukti Transfer - Wedding Ulfa & Adimas';
+const MAX_BUKTI_BYTES = 8 * 1024 * 1024;
+
+function getGiftFolder() {
+  const props = PropertiesService.getScriptProperties();
+  const savedId = props.getProperty('GIFT_FOLDER_ID');
+  if (savedId) {
+    try {
+      return DriveApp.getFolderById(savedId);
+    } catch (err) {}
+  }
+  const folder = DriveApp.createFolder(GIFT_FOLDER_NAME);
+  props.setProperty('GIFT_FOLDER_ID', folder.getId());
+  return folder;
+}
+
+function saveBuktiTransfer(payload, nowStr) {
+  const b64 = String(payload.buktiBase64 || '');
+  if (!b64) return '-';
+  const mime = String(payload.buktiMimeType || 'image/jpeg');
+  if (mime !== 'application/pdf' && mime.indexOf('image/') !== 0) {
+    throw new Error('Tipe file tidak didukung');
+  }
+  const bytes = Utilities.base64Decode(b64);
+  if (bytes.length > MAX_BUKTI_BYTES) {
+    throw new Error('Ukuran file terlalu besar');
+  }
+  const ext = mime === 'application/pdf' ? '.pdf' : '.jpg';
+  const nama = String(payload.namaPengirim || 'Tamu').replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 40);
+  const fileName = nowStr.replace(/[:·]/g, '') + ' - ' + (payload.pin || '-') + ' - ' + nama + ext;
+  const file = getGiftFolder().createFile(Utilities.newBlob(bytes, mime, fileName));
+  return file.getUrl();
+}
+
 function submitGiftConfirmation(payload) {
   const ss = getWeddingSpreadsheet();
   let sheet = ss.getSheetByName(SHEET_GIFT);
@@ -328,14 +367,26 @@ function submitGiftConfirmation(payload) {
   }
 
   const nowStr = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'dd MMM yyyy HH:mm') + ' WIB';
+
+  let buktiUrl = '-';
+  try {
+    buktiUrl = saveBuktiTransfer(payload, nowStr);
+  } catch (err) {
+    return {
+      success: false,
+      message: 'Bukti transfer gagal diunggah (' + String(err.message || err) + '). Silakan coba lagi.'
+    };
+  }
+
   sheet.appendRow([
     nowStr,
     payload.pin || '-',
     payload.namaPengirim || '-',
-    payload.metodeTujuan || '-',
-    payload.nominalAtauBarang || '-',
+    payload.jenisHadiah || '-',
+    payload.tujuanPengiriman || payload.metodeTujuan || '-',
     payload.pesanKonfirmasi || '-',
-    'Terkonfirmasi'
+    buktiUrl,
+    'Menunggu Verifikasi'
   ]);
 
   return {
@@ -343,6 +394,21 @@ function submitGiftConfirmation(payload) {
     timestamp: nowStr,
     message: 'Terima kasih banyak, konfirmasi pengiriman tanda kasih Anda telah diterima.'
   };
+}
+
+/** Status kehadiran terakhir tamu dari sheet RSVP (dipakai otomatis oleh Buku Tamu). */
+function getLatestRsvpStatus(pin) {
+  const cleanPin = String(pin || '').trim().toUpperCase();
+  if (!cleanPin || cleanPin === '-') return '';
+  const sheet = getWeddingSpreadsheet().getSheetByName(SHEET_RSVP);
+  if (!sheet) return '';
+  const rows = sheet.getDataRange().getValues();
+  for (let i = rows.length - 1; i >= 1; i--) {
+    if (String(rows[i][1] || '').trim().toUpperCase() === cleanPin) {
+      return String(rows[i][3] || '');
+    }
+  }
+  return '';
 }
 
 function submitWish(payload) {
@@ -354,11 +420,16 @@ function submitWish(payload) {
   }
 
   const nowStr = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'dd MMM yyyy · HH:mm') + ' WIB';
+  // Status kehadiran tidak diisi tamu di Buku Tamu: ambil dari RSVP (form atau sheet RSVP)
+  let statusKehadiran = String(payload.statusKehadiran || '').trim();
+  if (statusKehadiran !== 'Hadir' && statusKehadiran !== 'Berhalangan') {
+    statusKehadiran = getLatestRsvpStatus(payload.pin) || '-';
+  }
   sheet.appendRow([
     nowStr,
     payload.pin || '-',
     payload.namaPengirim || 'Tamu Undangan',
-    payload.statusKehadiran || 'Hadir',
+    statusKehadiran,
     payload.isiUcapan || ''
   ]);
 
@@ -380,7 +451,7 @@ function getPublicWishes() {
     list.push({
       timestamp: String(rows[i][0] || ''),
       namaPengirim: String(rows[i][2] || ''),
-      statusKehadiran: String(rows[i][3] || 'Hadir'),
+      statusKehadiran: (rows[i][3] === 'Hadir' || rows[i][3] === 'Berhalangan') ? String(rows[i][3]) : '',
       isiUcapan: String(rows[i][4] || '')
     });
   }
