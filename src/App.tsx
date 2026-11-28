@@ -69,6 +69,16 @@ const JOURNEY_STOPS = [
   { id: 'terima-kasih', label: '09 · Terima Kasih' },
 ];
 
+/**
+ * Animasi muncul saat di-scroll.
+ * Pakai: <div {...rv('up', 150)}> — jenis: up | left (masuk dari kiri) | right (dari kanan) | zoom | blur
+ */
+type RevealKind = 'up' | 'left' | 'right' | 'zoom' | 'blur';
+const rv = (kind: RevealKind, delayMs = 0) => ({
+  'data-reveal': kind,
+  style: { ['--reveal-delay' as string]: `${delayMs}ms` } as React.CSSProperties,
+});
+
 /** Ikon Instagram sederhana (SVG garis) */
 const InstagramIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg
@@ -96,7 +106,7 @@ const CoupleProfileCard: React.FC<{
   instagramUrl: string;
   instagramHandle: string;
 }> = ({ label, photo, namaLengkap, keterangan, instagramUrl, instagramHandle }) => (
-  <div className="relative bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-[28px] px-6 pt-10 pb-8 text-center shadow-[0_20px_55px_rgba(12,2,4,0.6)] overflow-hidden">
+  <div className="relative h-full bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-[28px] px-6 pt-10 pb-8 text-center shadow-[0_20px_55px_rgba(12,2,4,0.6)] overflow-hidden">
     <div className="absolute inset-2 rounded-[22px] border border-[#8B1C29]/25 pointer-events-none" />
     <SakuraFloralCluster className="w-20 h-20 absolute -top-2 -left-2 opacity-90 pointer-events-none" />
     <SakuraFloralCluster className="w-20 h-20 absolute -top-2 -right-2 scale-x-[-1] opacity-90 pointer-events-none" />
@@ -326,6 +336,26 @@ export default function App() {
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, [gateState]);
+
+  // Animasi muncul saat di-scroll (IntersectionObserver)
+  useEffect(() => {
+    if (gateState === 'locked') return;
+    if (typeof window === 'undefined' || !('IntersectionObserver' in window)) return;
+    document.documentElement.classList.add('reveal-ready');
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            io.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -8% 0px' }
+    );
+    document.querySelectorAll('[data-reveal]:not(.is-visible)').forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [gateState, wishes.length]);
 
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -690,7 +720,7 @@ export default function App() {
       <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-8 pb-10">
         {/* ============================ 2. MEMPELAI ============================ */}
         <section id="mempelai" className="py-16 border-b border-[#D4AF37]/20">
-          <div className="text-center max-w-2xl mx-auto mb-12">
+          <div className="text-center max-w-2xl mx-auto mb-12" {...rv('up')}>
             <GununganCrest className="w-14 h-20 mx-auto mb-3" />
             <p className="text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">
               Assalamu&apos;alaikum Warahmatullahi Wabarakatuh
@@ -704,6 +734,7 @@ export default function App() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-10 items-stretch max-w-4xl mx-auto">
+            <div {...rv('left', 100)}>
             <CoupleProfileCard
               label="Mempelai Wanita"
               photo={PHOTOS.mempelaiWanita}
@@ -712,7 +743,11 @@ export default function App() {
               instagramUrl={config.instagramWanita}
               instagramHandle={config.instagramHandleWanita}
             />
-            <p className="md:hidden font-serif-jawa italic text-5xl text-[#D4AF37] text-center -my-2">&amp;</p>
+            </div>
+            <p className="md:hidden font-serif-jawa italic text-5xl text-[#D4AF37] text-center -my-2" {...rv('zoom')}>
+              &amp;
+            </p>
+            <div {...rv('right', 200)}>
             <CoupleProfileCard
               label="Mempelai Pria"
               photo={PHOTOS.mempelaiPria}
@@ -721,27 +756,30 @@ export default function App() {
               instagramUrl={config.instagramPria}
               instagramHandle={config.instagramHandlePria}
             />
+            </div>
           </div>
         </section>
 
         {/* ============================ 3. RANGKAIAN ACARA ============================ */}
         <section id="acara" className="py-16 border-b border-[#D4AF37]/20">
-          <div className="text-center max-w-2xl mx-auto mb-10">
+          <div className="text-center max-w-2xl mx-auto mb-10" {...rv('up')}>
             <JavaneseSectionDivider label="Rangkaian Acara" />
             <p className="text-sm text-[#B8A898] leading-relaxed">
               Tanpa mengurangi rasa hormat, perkenankan kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara pernikahan kami:
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-10 max-w-6xl mx-auto">
-            {config.acara.map((ev) => (
-              <EventArchCard key={ev.id} event={ev} />
+            {config.acara.map((ev, idx) => (
+              <div key={ev.id} {...rv('up', idx * 150)}>
+                <EventArchCard event={ev} />
+              </div>
             ))}
           </div>
         </section>
 
         {/* ============================ 4. LOVE STORY ============================ */}
         <section id="love-story" className="py-16 border-b border-[#D4AF37]/20">
-          <div className="text-center max-w-2xl mx-auto mb-12">
+          <div className="text-center max-w-2xl mx-auto mb-12" {...rv('up')}>
             <div className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">
               <Heart className="w-3.5 h-3.5 text-[#D4AF37]" />
               <span>Love Story</span>
@@ -769,12 +807,13 @@ export default function App() {
                   } gap-8 md:gap-12`}
                 >
                   <div
+                    {...rv('zoom', 200)}
                     className="flex absolute left-1/2 top-5 sm:top-8 -translate-x-1/2 z-10 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-[#26080E] border-2 border-[#D4AF37] items-center justify-center shadow-[0_0_18px_rgba(212,175,55,0.45)]"
                     aria-hidden="true"
                   >
                     <Heart className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#F3E5AB]" />
                   </div>
-                  <div className="flex-1 min-w-0">
+                  <div className="flex-1 min-w-0" {...rv(idx % 2 === 0 ? 'left' : 'right')}>
                     <div className="bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-xl sm:rounded-2xl p-3.5 sm:p-7 shadow-[0_16px_40px_rgba(12,2,4,0.55)]">
                       <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 mb-1.5 sm:mb-2">
                         <span className="text-[9px] sm:text-[11px] uppercase tracking-[0.16em] sm:tracking-[0.2em] font-bold text-[#8B1C29]">
@@ -799,7 +838,7 @@ export default function App() {
 
         {/* ============================ 5. GALERI (foto besar + thumbnail) ============================ */}
         <section id="galeri" className="py-16 border-b border-[#D4AF37]/20">
-          <div className="text-center max-w-2xl mx-auto mb-8">
+          <div className="text-center max-w-2xl mx-auto mb-8" {...rv('up')}>
             <p className="text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">Galeri Foto</p>
             <h2 className="font-serif-jawa text-3xl sm:text-4xl font-semibold text-[#F5EFE6] mt-1">
               Momen Kebahagiaan {config.namaPanggilanWanita} &amp; {config.namaPanggilanPria}
@@ -807,7 +846,7 @@ export default function App() {
           </div>
 
           <div className="max-w-md mx-auto">
-            <div className="relative p-2 rounded-[26px] bg-gradient-to-b from-[#F3E5AB] via-[#D4AF37] to-[#8C6D1F] shadow-[0_22px_60px_rgba(12,2,4,0.75)]">
+            <div {...rv('zoom')} className="relative p-2 rounded-[26px] bg-gradient-to-b from-[#F3E5AB] via-[#D4AF37] to-[#8C6D1F] shadow-[0_22px_60px_rgba(12,2,4,0.75)]">
               <SakuraFloralCluster className="w-20 h-20 absolute -top-5 -left-5 z-20 pointer-events-none" />
               <SakuraFloralCluster className="w-20 h-20 absolute -bottom-5 -right-5 z-20 scale-[-1] pointer-events-none" />
               <div
@@ -857,6 +896,7 @@ export default function App() {
               {INITIAL_GALLERY_PHOTOS.map((p, idx) => (
                 <button
                   key={p.id}
+                  {...rv('up', 150 + idx * 100)}
                   type="button"
                   onClick={() => setGalleryIndex(idx)}
                   className={`relative aspect-[3/4] rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
@@ -899,7 +939,7 @@ export default function App() {
           </div>
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            <div className="lg:col-span-5">
+            <div className="lg:col-span-5" {...rv('left')}>
               <p className="text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">RSVP Kehadiran</p>
               <h2 className="font-serif-jawa text-3xl sm:text-4xl font-semibold text-[#F5EFE6] mt-2 headline-balance">
                 Konfirmasi Kehadiran Tamu
@@ -919,7 +959,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="lg:col-span-7 bg-[#15100C]/95 border border-[#D4AF37]/25 rounded-2xl p-6 sm:p-8">
+            <div className="lg:col-span-7 bg-[#15100C]/95 border border-[#D4AF37]/25 rounded-2xl p-6 sm:p-8" {...rv('right', 150)}>
               <form onSubmit={handleRsvpSubmit} className="space-y-5">
                 <div>
                   <label className="block text-xs text-[#B8A898] mb-1.5">Nama Tamu (Terisi Otomatis)</label>
@@ -1005,7 +1045,7 @@ export default function App() {
 
         {/* ============================ 7. WEDDING GIFT ============================ */}
         <section id="wedding-gift" className="py-16 border-b border-[#D4AF37]/20">
-          <div className="relative max-w-xl mx-auto bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-3xl px-6 py-12 sm:px-10 text-center shadow-[0_22px_60px_rgba(12,2,4,0.7)] overflow-hidden">
+          <div {...rv('zoom')} className="relative max-w-xl mx-auto bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-3xl px-6 py-12 sm:px-10 text-center shadow-[0_22px_60px_rgba(12,2,4,0.7)] overflow-hidden">
             <div className="absolute inset-2.5 rounded-[20px] border border-[#8B1C29]/25 pointer-events-none" />
             <SakuraFloralCluster className="w-20 h-20 absolute -top-2 -left-2 opacity-90 pointer-events-none" />
             <SakuraFloralCluster className="w-20 h-20 absolute -bottom-2 -right-2 scale-[-1] opacity-90 pointer-events-none" />
@@ -1046,7 +1086,7 @@ export default function App() {
           </div>
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            <div className="lg:col-span-5 bg-[#15100C]/95 border border-[#D4AF37]/25 rounded-2xl p-6 sm:p-8">
+            <div className="lg:col-span-5 bg-[#15100C]/95 border border-[#D4AF37]/25 rounded-2xl p-6 sm:p-8" {...rv('left')}>
               <p className="text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">Buku Tamu &amp; Doa</p>
               <h2 className="font-serif-jawa text-3xl font-semibold text-[#F5EFE6] mt-1">Ucapan Selamat &amp; Doa Restu</h2>
               <p className="text-xs text-[#B8A898] mt-2 leading-relaxed">
@@ -1093,7 +1133,7 @@ export default function App() {
               </form>
             </div>
 
-            <div className="lg:col-span-7">
+            <div className="lg:col-span-7" {...rv('right', 150)}>
               <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
                 <div>
                   <h3 className="font-serif-jawa text-2xl sm:text-3xl font-semibold text-[#F5EFE6]">
@@ -1144,7 +1184,7 @@ export default function App() {
 
         {/* ============================ 9. TERIMA KASIH ============================ */}
         <section id="terima-kasih" className="py-20 text-center">
-          <div className="relative mx-auto w-64 h-80 sm:w-72 sm:h-[360px]">
+          <div className="relative mx-auto w-64 h-80 sm:w-72 sm:h-[360px]" {...rv('zoom')}>
             <SakuraFloralCluster className="w-24 h-24 absolute -top-6 -left-8 z-20 pointer-events-none" />
             <SakuraFloralCluster className="w-24 h-24 absolute -top-6 -right-8 z-20 scale-x-[-1] pointer-events-none" />
             <SakuraFloralCluster className="w-20 h-20 absolute -bottom-4 -left-6 z-20 scale-y-[-1] pointer-events-none" />
@@ -1165,16 +1205,16 @@ export default function App() {
             </div>
           </div>
 
-          <h2 className="font-serif-jawa italic text-5xl sm:text-6xl font-semibold text-[#F3E5AB] mt-10">
+          <h2 className="font-serif-jawa italic text-5xl sm:text-6xl font-semibold text-[#F3E5AB] mt-10" {...rv('blur', 150)}>
             Terima Kasih
           </h2>
-          <p className="text-sm sm:text-base text-[#E8D5C4] mt-5 leading-relaxed max-w-md mx-auto">
+          <p className="text-sm sm:text-base text-[#E8D5C4] mt-5 leading-relaxed max-w-md mx-auto" {...rv('up', 300)}>
             Merupakan suatu kebahagiaan dan kehormatan bagi kami, apabila Bapak/Ibu/Saudara/i, berkenan hadir dan memberikan do&apos;a restu kepada kami.
           </p>
-          <p className="text-xs uppercase tracking-[0.2em] text-[#D4AF37] mt-6">
+          <p className="text-xs uppercase tracking-[0.2em] text-[#D4AF37] mt-6" {...rv('up', 400)}>
             Wassalamu&apos;alaikum Warahmatullahi Wabarakatuh
           </p>
-          <p className="font-serif-jawa text-3xl sm:text-4xl font-semibold text-[#FAF3E8] mt-6 tracking-[0.08em] uppercase">
+          <p className="font-serif-jawa text-3xl sm:text-4xl font-semibold text-[#FAF3E8] mt-6 tracking-[0.08em] uppercase" {...rv('up', 550)}>
             {config.namaPanggilanWanita} &amp; {config.namaPanggilanPria}
           </p>
         </section>
