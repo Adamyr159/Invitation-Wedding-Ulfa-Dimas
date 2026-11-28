@@ -184,18 +184,6 @@ function setupDatabaseSheets() {
       'Waktu Buka Terakhir'
     ]);
 
-    const initialGuests = [
-      ['123456', 'Bapak Budi Santoso & Keluarga', 'Jakarta Selatan', 'VIP / Kehormatan', 3, 'Belum Membuka', '-'],
-      ['ULFA01', 'Dinda Permatasari & Partner', 'Sahabat Mempelai Wanita', 'Sahabat & Kolega', 2, 'Belum Membuka', '-'],
-      ['ULFA02', 'Keluarga Besar Bapak H. Hendra Gunawan', 'Bandung', 'Keluarga Besar', 4, 'Belum Membuka', '-'],
-      ['DIMAS1', 'Rizky Pratama & Istri', 'Rekan Kerja Mempelai Pria', 'Sahabat & Kolega', 2, 'Belum Membuka', '-'],
-      ['112233', 'Ibu Hj. Ratna Sari Dewi', 'Yogyakarta', 'Keluarga Besar', 2, 'Belum Membuka', '-'],
-      ['223344', 'Andi Wijaya, S.T. & Partner', 'Surabaya', 'VIP / Kehormatan', 2, 'Belum Membuka', '-']
-    ];
-
-    initialGuests.forEach(function(row) {
-      sheetTamu.appendRow(row);
-    });
     formatHeaderRow(sheetTamu, 7);
   }
 
@@ -243,21 +231,6 @@ function setupDatabaseSheets() {
       'Isi Ucapan'
     ]);
 
-    const nowStr = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'dd MMM yyyy · HH:mm') + ' WIB';
-    sheetUcapan.appendRow([
-      nowStr,
-      '123456',
-      'Bapak Budi Santoso & Keluarga',
-      'Hadir',
-      'Selamat menempuh hidup baru untuk Ulfa Azizah dan Dimas. Semoga menjadi keluarga yang sakinah, mawaddah, warahmah.'
-    ]);
-    sheetUcapan.appendRow([
-      nowStr,
-      'ULFA01',
-      'Dinda Permatasari & Partner',
-      'Hadir',
-      'Happy wedding Ulfa & Mas Dimas! Lancar sampai hari H ya, semoga bahagia selalu dan langgeng selamanya.'
-    ]);
     formatHeaderRow(sheetUcapan, 5);
   }
 
@@ -403,9 +376,9 @@ function getPublicWishes() {
   const rows = sheet.getDataRange().getValues();
   const list = [];
   for (let i = rows.length - 1; i >= 1; i--) {
+    // PIN tamu sengaja TIDAK dikirim ke publik agar tidak bisa dipakai orang lain
     list.push({
       timestamp: String(rows[i][0] || ''),
-      pin: String(rows[i][1] || ''),
       namaPengirim: String(rows[i][2] || ''),
       statusKehadiran: String(rows[i][3] || 'Hadir'),
       isiUcapan: String(rows[i][4] || '')

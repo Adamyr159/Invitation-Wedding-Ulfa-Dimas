@@ -18,25 +18,14 @@ import {
   ChevronRight,
   Sparkles,
 } from 'lucide-react';
+import { GuestEntry, WeddingConfig, WishEntry, WeddingEvent, PhotoSource } from './types/wedding';
 import {
-  GalleryPhoto,
-  GiftConfirmationEntry,
-  GuestEntry,
-  RsvpEntry,
-  WeddingConfig,
-  WishEntry,
-} from './types/wedding';
-import {
-  DRIVE_PHOTO_IDS,
-  getDriveThumbnailUrl,
+  HALL_BG,
   INITIAL_BANK_ACCOUNTS,
   INITIAL_GALLERY_PHOTOS,
-  INITIAL_GIFT_CONFIRMATIONS,
-  INITIAL_GUESTS,
-  INITIAL_RSVP_LIST,
   INITIAL_WEDDING_CONFIG,
-  INITIAL_WISHES,
   LOVE_STORY_ITEMS,
+  PHOTOS,
 } from './data/initialWeddingData';
 import { weddingMusic } from './utils/weddingMusicPlayer';
 import {
@@ -46,124 +35,224 @@ import {
   submitWishToSpreadsheet,
 } from './services/gasApi';
 import { GununganCrest, JavaneseSectionDivider } from './components/JavaneseOrnaments';
-import {
-  PinGateModal,
-  WeddingColorTheme,
-  SakuraPetalShower,
-  SakuraFloralCluster,
-  JOGLO_HALL_BG,
-  JOGLO_HALL_FALLBACK,
-  COUPLE_DRIVE_PHOTO,
-  COUPLE_DRIVE_FALLBACK,
-} from './components/PinGateModal';
+import { PinGateModal, SakuraPetalShower, SakuraFloralCluster } from './components/PinGateModal';
+import { SmartImage, preloadPhoto } from './components/SmartImage';
+
+/** Tamu sementara sebelum PIN diverifikasi */
+const PLACEHOLDER_GUEST: GuestEntry = {
+  pin: '-',
+  namaTamu: 'Tamu Undangan',
+  gelarAtauInstansi: '',
+  kategori: 'Tamu Undangan',
+  kuotaMaksimal: 2,
+  statusBuka: 'Belum Membuka',
+};
+
+const RSVP_SESSIONS = [
+  { value: 'Akad Nikah & Resepsi', label: 'Akad Nikah & Resepsi' },
+  { value: 'Resepsi Saja', label: 'Resepsi Saja (11.00 – 18.00 WIB)' },
+  { value: 'Akad Nikah Saja', label: 'Akad Nikah Saja (09.00 WIB – Selesai)' },
+];
+
+const JOURNEY_STOPS = [
+  { id: 'hero', label: '01 · Sapaan' },
+  { id: 'mempelai', label: '02 · Mempelai' },
+  { id: 'acara', label: '03 · Rangkaian Acara' },
+  { id: 'love-story', label: '04 · Love Story' },
+  { id: 'galeri', label: '05 · Galeri' },
+  { id: 'rsvp', label: '06 · Konfirmasi RSVP' },
+  { id: 'wedding-gift', label: '07 · Wedding Gift' },
+  { id: 'ucapan', label: '08 · Doa & Ucapan' },
+  { id: 'terima-kasih', label: '09 · Terima Kasih' },
+];
+
+/** Ikon Instagram sederhana (SVG garis) */
+const InstagramIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="3" y="3" width="18" height="18" rx="5" />
+    <circle cx="12" cy="12" r="4" />
+    <circle cx="17.5" cy="6.5" r="0.8" fill="currentColor" />
+  </svg>
+);
+
+/** Kartu profil mempelai: foto bingkai oval + nama + orang tua + tombol Instagram */
+const CoupleProfileCard: React.FC<{
+  label: string;
+  photo: PhotoSource;
+  namaLengkap: string;
+  keterangan: string;
+  instagramUrl: string;
+  instagramHandle: string;
+}> = ({ label, photo, namaLengkap, keterangan, instagramUrl, instagramHandle }) => (
+  <div className="relative bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-[28px] px-6 pt-10 pb-8 text-center shadow-[0_20px_55px_rgba(12,2,4,0.6)] overflow-hidden">
+    <div className="absolute inset-2 rounded-[22px] border border-[#8B1C29]/25 pointer-events-none" />
+    <SakuraFloralCluster className="w-20 h-20 absolute -top-2 -left-2 opacity-90 pointer-events-none" />
+    <SakuraFloralCluster className="w-20 h-20 absolute -top-2 -right-2 scale-x-[-1] opacity-90 pointer-events-none" />
+
+    <div className="relative mx-auto w-48 h-64 sm:w-52 sm:h-72 rounded-full p-1.5 bg-gradient-to-b from-[#F3E5AB] via-[#D4AF37] to-[#8C6D1F] shadow-[0_14px_35px_rgba(38,8,14,0.45)]">
+      <div className="w-full h-full rounded-full overflow-hidden border-4 border-[#FAF3E8] bg-[#26080E]">
+        <SmartImage
+          photo={photo}
+          driveSize="w800"
+          alt={namaLengkap}
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-cover object-[50%_35%]"
+        />
+      </div>
+    </div>
+
+    <p className="relative text-[11px] uppercase tracking-[0.22em] text-[#8B1C29] font-semibold mt-6">
+      {label}
+    </p>
+    <h3 className="relative font-serif-jawa text-3xl sm:text-[2rem] font-semibold text-[#2B0910] mt-1 leading-tight">
+      {namaLengkap}
+    </h3>
+    <p className="relative text-sm text-[#5C232C] mt-3 leading-relaxed max-w-xs mx-auto">
+      {keterangan}
+    </p>
+    <a
+      href={instagramUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="relative mt-5 inline-flex items-center gap-2 px-5 py-2 rounded-full bg-gradient-to-r from-[#6E121D] via-[#8B1C29] to-[#590D16] text-[#FAF3E8] text-xs font-semibold border border-[#D4AF37]/70 shadow-md hover:brightness-110 transition"
+    >
+      <InstagramIcon className="w-4 h-4 text-[#F3E5AB]" />
+      <span>{instagramHandle}</span>
+    </a>
+  </div>
+);
+
+/** Kartu acara berbentuk kubah/kapsul seperti contoh revisi */
+const EventArchCard: React.FC<{ event: WeddingEvent }> = ({ event }) => (
+  <div className="relative mx-auto w-full max-w-[340px]">
+    <div className="relative rounded-[180px] p-2 bg-gradient-to-b from-[#F3E5AB] via-[#D4AF37] to-[#8C6D1F] shadow-[0_22px_60px_rgba(12,2,4,0.7)]">
+      <div className="relative rounded-[172px] bg-[#FAF3E8] border-2 border-[#8B1C29]/35 px-7 pt-16 pb-14 text-center overflow-hidden">
+        <div className="absolute inset-2.5 rounded-[165px] border border-dashed border-[#D4AF37]/60 pointer-events-none" />
+        <SakuraFloralCluster className="w-24 h-24 absolute -top-3 left-1/2 -translate-x-1/2 rotate-[-35deg] opacity-95 pointer-events-none" />
+        <SakuraFloralCluster className="w-20 h-20 absolute -bottom-3 -left-3 scale-y-[-1] opacity-85 pointer-events-none" />
+        <SakuraFloralCluster className="w-20 h-20 absolute -bottom-3 -right-3 scale-[-1] opacity-85 pointer-events-none" />
+
+        <h3 className="relative font-serif-jawa italic text-4xl sm:text-[2.6rem] font-semibold text-[#8B1C29] mt-2">
+          {event.judul}
+        </h3>
+        <div className="relative mx-auto my-4 h-px w-28 bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
+
+        <div className="relative space-y-1.5 text-[#2B0910]">
+          <p className="flex items-center justify-center gap-2 text-sm font-bold uppercase tracking-[0.08em]">
+            <Calendar className="w-4 h-4 text-[#8B1C29]" />
+            {event.tanggal}
+          </p>
+          <p className="flex items-center justify-center gap-2 text-sm font-semibold">
+            <Clock className="w-4 h-4 text-[#8B1C29]" />
+            {event.waktu}
+          </p>
+        </div>
+
+        <div className="relative mt-5 flex flex-col items-center">
+          <MapPin className="w-7 h-7 text-[#8B1C29]" />
+          <p className="font-serif-jawa text-xl font-semibold text-[#2B0910] mt-1">{event.tempat}</p>
+          <p className="text-xs text-[#5C232C] mt-1 leading-relaxed max-w-[230px]">{event.alamat}</p>
+        </div>
+
+        <a
+          href={event.googleMapsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="relative mt-5 inline-flex items-center gap-2 px-5 py-2 rounded-full bg-gradient-to-r from-[#6E121D] via-[#8B1C29] to-[#590D16] text-[#FAF3E8] text-xs font-semibold border border-[#D4AF37]/70 shadow-md hover:brightness-110 transition"
+        >
+          <MapPin className="w-3.5 h-3.5 text-[#F3E5AB]" />
+          <span>Google Maps</span>
+        </a>
+      </div>
+    </div>
+  </div>
+);
 
 export default function App() {
   const [config] = useState<WeddingConfig>(INITIAL_WEDDING_CONFIG);
-  const [guests, setGuests] = useState<GuestEntry[]>(INITIAL_GUESTS);
-  const [, setRsvps] = useState<RsvpEntry[]>(INITIAL_RSVP_LIST);
-  const [, setGifts] = useState<GiftConfirmationEntry[]>(INITIAL_GIFT_CONFIRMATIONS);
-  const [wishes, setWishes] = useState<WishEntry[]>(INITIAL_WISHES);
+  const [wishes, setWishes] = useState<WishEntry[]>([]);
 
-  // 'locked' -> Cover & PIN Input | 'opening' -> Pintu Gerbang 3D membuka di atas Halaman Utama | 'unlocked' -> Gerbang selesai terbuka & halaman bebas di-scroll
-  const [activeGuest, setActiveGuest] = useState<GuestEntry>(INITIAL_GUESTS[0]);
+  // 'locked' -> Cover & PIN | 'opening' -> Pintu Gerbang 3D membuka | 'unlocked' -> halaman bebas di-scroll
+  const [activeGuest, setActiveGuest] = useState<GuestEntry>(PLACEHOLDER_GUEST);
   const [gateState, setGateState] = useState<'locked' | 'opening' | 'unlocked'>('locked');
-  const [colorTheme] = useState<WeddingColorTheme>('maroon-ivory');
 
-  // Ref penanda agar preload galeri dijalankan tepat 1x setelah Gambar 2 (Hero) selesai dimuat
-  const hasPreloadedGalleryRef = useRef<boolean>(false);
-
-  // Fungsi preload seluruh foto mempelai & galeri secara bertahap (ringan & tidak membebani jaringan sekaligus)
-  const triggerGalleryPreloadAfterHero = useCallback(() => {
-    if (hasPreloadedGalleryRef.current) return;
-    hasPreloadedGalleryRef.current = true;
-
-    const urlsToPreload = [
-      getDriveThumbnailUrl(DRIVE_PHOTO_IDS.mempelaiWanita, 'w800'),
-      getDriveThumbnailUrl(DRIVE_PHOTO_IDS.mempelaiPria, 'w800'),
-      getDriveThumbnailUrl(DRIVE_PHOTO_IDS.bgRsvp, 'w1000'),
-      getDriveThumbnailUrl(DRIVE_PHOTO_IDS.bgUcapan, 'w1000'),
-      ...INITIAL_GALLERY_PHOTOS.map((p) => p.imageUrl),
+  // Preload foto mempelai & galeri setelah foto hero selesai dimuat
+  const hasPreloadedRef = useRef<boolean>(false);
+  const triggerPreloadAfterHero = useCallback(() => {
+    if (hasPreloadedRef.current) return;
+    hasPreloadedRef.current = true;
+    const queue: PhotoSource[] = [
+      PHOTOS.mempelaiWanita,
+      PHOTOS.mempelaiPria,
+      ...INITIAL_GALLERY_PHOTOS.map((p) => p.photo),
+      PHOTOS.terimaKasih,
     ];
-
-    let cursor = 0;
-    const loadNextBatch = () => {
-      const batch = urlsToPreload.slice(cursor, cursor + 3);
-      cursor += 3;
-      if (batch.length === 0) return;
-
-      let finishedInBatch = 0;
-      const checkDone = () => {
-        finishedInBatch += 1;
-        if (finishedInBatch >= batch.length) {
-          window.setTimeout(loadNextBatch, 60);
-        }
-      };
-
-      batch.forEach((url) => {
-        const img = new Image();
-        img.decoding = 'async';
-        img.onload = checkDone;
-        img.onerror = checkDone;
-        img.src = url;
-      });
-    };
-
-    loadNextBatch();
+    (async () => {
+      for (let i = 0; i < queue.length; i += 3) {
+        await Promise.all(queue.slice(i, i + 3).map((p) => preloadPhoto(p)));
+      }
+    })();
   }, []);
 
-  // Countdown timer state
-  const [countdown, setCountdown] = useState({ days: '98', hours: '08', mins: '45', secs: '12' });
+  // Countdown
+  const [countdown, setCountdown] = useState({ days: '00', hours: '00', mins: '00', secs: '00' });
 
-  // Gallery Lightbox state
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  // Galeri
+  const [galleryIndex, setGalleryIndex] = useState<number>(0);
+  const touchStartX = useRef<number | null>(null);
 
-  // RSVP Form state
+  // RSVP
   const [rsvpStatus, setRsvpStatus] = useState<'Hadir' | 'Berhalangan'>('Hadir');
-  const [rsvpCount, setRsvpCount] = useState<number>(2);
-  const [rsvpSession, setRsvpSession] = useState<RsvpEntry['sesiAcara']>(
-    'Akad, Panggih & Pahargyan Agung'
-  );
+  const [rsvpCount, setRsvpCount] = useState<number>(1);
+  const [rsvpSession, setRsvpSession] = useState<string>(RSVP_SESSIONS[0].value);
   const [rsvpNotes, setRsvpNotes] = useState<string>('');
   const [rsvpSubmittedMsg, setRsvpSubmittedMsg] = useState<string>('');
 
-  // Wedding Gift Confirmation Form state
-  const [copiedBankId, setCopiedBankId] = useState<string | null>(null);
-  const [giftSender, setGiftSender] = useState<string>(INITIAL_GUESTS[0].namaTamu);
-  const [giftMethod, setGiftMethod] = useState<string>(
-    `${INITIAL_BANK_ACCOUNTS[0].namaBank} - ${INITIAL_BANK_ACCOUNTS[0].nomorRekening} (${INITIAL_BANK_ACCOUNTS[0].atasNama})`
+  // Wedding Gift (popup)
+  const [isGiftModalOpen, setIsGiftModalOpen] = useState<boolean>(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [giftSender, setGiftSender] = useState<string>('');
+  const [giftType, setGiftType] = useState<'Transfer uang' | 'Kirim kado'>('Transfer uang');
+  const [giftTarget, setGiftTarget] = useState<string>(
+    `${INITIAL_BANK_ACCOUNTS[0].namaBank} a/n ${INITIAL_BANK_ACCOUNTS[0].atasNama}`
   );
   const [giftAmount, setGiftAmount] = useState<string>('');
   const [giftMessage, setGiftMessage] = useState<string>('');
   const [giftSubmittedMsg, setGiftSubmittedMsg] = useState<string>('');
 
-  // Wishes Form & Filter state
-  const [wishSender, setWishSender] = useState<string>(INITIAL_GUESTS[0].namaTamu);
+  // Ucapan
+  const [wishSender, setWishSender] = useState<string>('');
   const [wishStatus, setWishStatus] = useState<'Hadir' | 'Berhalangan'>('Hadir');
   const [wishContent, setWishContent] = useState<string>('');
   const [wishFilter, setWishFilter] = useState<'all' | 'Hadir' | 'Berhalangan'>('all');
   const [wishSubmittedMsg, setWishSubmittedMsg] = useState<string>('');
 
-  // Sync forms whenever activeGuest changes
   useEffect(() => {
-    setGiftSender(activeGuest.namaTamu);
-    setWishSender(activeGuest.namaTamu);
-    setRsvpCount(Math.min(2, activeGuest.kuotaMaksimal));
+    const isPlaceholder = activeGuest.pin === PLACEHOLDER_GUEST.pin;
+    setGiftSender(isPlaceholder ? '' : activeGuest.namaTamu);
+    setWishSender(isPlaceholder ? '' : activeGuest.namaTamu);
+    setRsvpCount(Math.min(2, Math.max(1, activeGuest.kuotaMaksimal)));
   }, [activeGuest]);
 
-  // Real-time countdown timer
   useEffect(() => {
     const targetTime = new Date(config.tanggalAcaraISO).getTime();
     const updateTimer = () => {
       const diff = Math.max(0, targetTime - Date.now());
-      const d = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
-      const m = Math.floor((diff / (1000 * 60)) % 60);
-      const s = Math.floor((diff / 1000) % 60);
       setCountdown({
-        days: String(d).padStart(2, '0'),
-        hours: String(h).padStart(2, '0'),
-        mins: String(m).padStart(2, '0'),
-        secs: String(s).padStart(2, '0'),
+        days: String(Math.floor(diff / 86400000)).padStart(2, '0'),
+        hours: String(Math.floor((diff / 3600000) % 24)).padStart(2, '0'),
+        mins: String(Math.floor((diff / 60000) % 60)).padStart(2, '0'),
+        secs: String(Math.floor((diff / 1000) % 60)).padStart(2, '0'),
       });
     };
     updateTimer();
@@ -171,109 +260,75 @@ export default function App() {
     return () => clearInterval(timer);
   }, [config.tanggalAcaraISO]);
 
-  // Ambil daftar doa & ucapan dari Google Sheets saat halaman dimuat
   useEffect(() => {
     fetchWishesFromSpreadsheet().then((remoteWishes) => {
-      if (remoteWishes && remoteWishes.length > 0) {
-        setWishes(remoteWishes);
-      }
+      if (remoteWishes && remoteWishes.length > 0) setWishes(remoteWishes);
     });
   }, []);
 
-  // Saat PIN sukses -> Langsung render Halaman Utama di belakang gerbang & ayunkan Pintu Gerbang 3D membuka!
+  // Galeri berganti otomatis setiap 5 detik
+  useEffect(() => {
+    if (gateState === 'locked') return;
+    const t = window.setInterval(() => {
+      setGalleryIndex((i) => (i + 1) % INITIAL_GALLERY_PHOTOS.length);
+    }, 5000);
+    return () => clearInterval(t);
+  }, [gateState, galleryIndex]);
+
+  // Kunci scroll halaman saat popup Wedding Gift terbuka
+  useEffect(() => {
+    document.body.style.overflow = isGiftModalOpen ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isGiftModalOpen]);
+
   const handleStartGateOpen = (guest: GuestEntry, remoteWishes?: WishEntry[]) => {
-    const nowFormatted = new Date().toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    setGuests((prev) => {
-      const exists = prev.some((item) => item.pin === guest.pin);
-      if (!exists) {
-        return [guest, ...prev];
-      }
-      return prev.map((item) =>
-        item.pin === guest.pin
-          ? {
-              ...item,
-              statusBuka: 'Sudah Membuka',
-              waktuBukaTerakhir: `Hari ini, ${nowFormatted} WIB`,
-            }
-          : item
-      );
-    });
-    if (remoteWishes && remoteWishes.length > 0) {
-      setWishes(remoteWishes);
-    }
+    if (remoteWishes && remoteWishes.length > 0) setWishes(remoteWishes);
     setActiveGuest(guest);
     setGateState('opening');
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-
-    // Langsung putar lagu "A Thousand Years" secara otomatis tanpa tombol on/off
     weddingMusic.start();
-
-    // Setelah daun pintu gerbang 3D selesai berayun terbuka secara mulus (~3.65 detik), lepaskan overlay gerbang
-    window.setTimeout(() => {
-      setGateState('unlocked');
-    }, 3700);
+    window.setTimeout(() => setGateState('unlocked'), 3700);
   };
 
-  // Live Scroll-Following Journey State ("Masuk ke Sebuah Perjalanan / Dunia Lain")
+  // Kompas perjalanan di sisi kanan (desktop)
   const [scrollProgress, setScrollProgress] = useState<number>(0);
   const [scrollYPos, setScrollYPos] = useState<number>(0);
   const [activeJourneyStep, setActiveJourneyStep] = useState<number>(0);
-
-  const JOURNEY_STOPS = [
-    { id: 'hero', label: '01 · Pelaminan Sapaan' },
-    { id: 'mempelai', label: '02 · Mempelai & Acara' },
-    { id: 'love-story', label: '03 · Love Story' },
-    { id: 'galeri', label: '04 · Galeri Momen' },
-    { id: 'rsvp', label: '05 · Konfirmasi RSVP' },
-    { id: 'wedding-gift', label: '06 · Tanda Kasih' },
-    { id: 'ucapan', label: '07 · Doa & Restu' },
-  ];
 
   useEffect(() => {
     if (gateState === 'locked') return;
     const handleScroll = () => {
       const y = window.scrollY;
       const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const pct = Math.min(100, Math.max(0, (y / maxScroll) * 100));
       setScrollYPos(y);
-      setScrollProgress(pct);
+      setScrollProgress(Math.min(100, Math.max(0, (y / maxScroll) * 100)));
 
-      const stepIdx = Math.min(
-        JOURNEY_STOPS.length - 1,
-        Math.floor((pct / 100) * JOURNEY_STOPS.length)
-      );
-      setActiveJourneyStep(stepIdx);
+      // Tandai section yang sedang terlihat (berdasarkan posisi section sebenarnya)
+      const probe = y + window.innerHeight * 0.35;
+      let current = 0;
+      JOURNEY_STOPS.forEach((stop, idx) => {
+        const el = document.getElementById(stop.id);
+        if (el && el.offsetTop <= probe) current = idx;
+      });
+      setActiveJourneyStep(current);
     };
     handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, [gateState]);
 
-  const handleCopyAccount = (id: string, num: string) => {
-    navigator.clipboard.writeText(num);
-    setCopiedBankId(id);
-    setTimeout(() => setCopiedBankId(null), 2000);
+  const handleCopy = (id: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
   };
 
   const handleRsvpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const nowStr = 'Baru saja · WIB';
     const currentNotes = rsvpNotes.trim() || '-';
-    const newEntry: RsvpEntry = {
-      id: `rsvp-${Date.now()}`,
-      timestamp: nowStr,
-      pin: activeGuest.pin,
-      namaTamu: activeGuest.namaTamu,
-      statusKehadiran: rsvpStatus,
-      jumlahHadir: rsvpStatus === 'Hadir' ? rsvpCount : 0,
-      sesiAcara: rsvpSession,
-      catatan: currentNotes,
-    };
-    setRsvps((prev) => [newEntry, ...prev]);
-    setRsvpSubmittedMsg('Menyimpan konfirmasi kehadiran ke buku tamu...');
+    setRsvpSubmittedMsg('Menyimpan konfirmasi kehadiran...');
     setRsvpNotes('');
 
     const res = await submitRsvpToSpreadsheet({
@@ -281,7 +336,7 @@ export default function App() {
       namaTamu: activeGuest.namaTamu,
       statusKehadiran: rsvpStatus,
       jumlahHadir: rsvpStatus === 'Hadir' ? rsvpCount : 0,
-      sesiAcara: rsvpSession,
+      sesiAcara: rsvpStatus === 'Hadir' ? rsvpSession : '-',
       catatan: currentNotes,
     });
 
@@ -292,40 +347,33 @@ export default function App() {
     setTimeout(() => setRsvpSubmittedMsg(''), 6000);
   };
 
+  const giftTargets = [
+    ...INITIAL_BANK_ACCOUNTS.map((b) => `${b.namaBank} a/n ${b.atasNama}`),
+    `Kado a/n ${config.penerimaKado}`,
+  ];
+
   const handleGiftSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!giftAmount.trim()) return;
-    const nowStr = 'Baru saja · WIB';
-    const senderVal = giftSender.trim() || activeGuest.namaTamu;
-    const amountVal = giftAmount.trim();
-    const msgVal = giftMessage.trim() || 'Tanda kasih pernikahan.';
+    const senderVal = giftSender.trim();
+    if (!senderVal) return;
+    if (giftType === 'Transfer uang' && !giftAmount.trim()) return;
 
-    const newGift: GiftConfirmationEntry = {
-      id: `gift-${Date.now()}`,
-      timestamp: nowStr,
-      pin: activeGuest.pin,
-      namaPengirim: senderVal,
-      metodeTujuan: giftMethod,
-      nominalAtauBarang: amountVal,
-      pesanKonfirmasi: msgVal,
-      statusVerifikasi: 'Terkonfirmasi',
-    };
-    setGifts((prev) => [newGift, ...prev]);
-    setGiftAmount('');
-    setGiftMessage('');
+    const nominalVal =
+      giftType === 'Transfer uang' ? giftAmount.trim() : `Kado fisik${giftAmount.trim() ? ` (${giftAmount.trim()})` : ''}`;
     setGiftSubmittedMsg('Menyimpan konfirmasi pengiriman...');
 
     const res = await submitGiftToSpreadsheet({
       pin: activeGuest.pin,
       namaPengirim: senderVal,
-      metodeTujuan: giftMethod,
-      nominalAtauBarang: amountVal,
-      pesanKonfirmasi: msgVal,
+      metodeTujuan: `${giftType} · ${giftTarget}`,
+      nominalAtauBarang: nominalVal,
+      pesanKonfirmasi: giftMessage.trim() || '-',
     });
 
+    setGiftAmount('');
+    setGiftMessage('');
     setGiftSubmittedMsg(
-      res.message ||
-        'Terima kasih banyak, konfirmasi pengiriman tanda kasih Anda telah diterima.'
+      res.message || 'Terima kasih banyak, konfirmasi pengiriman tanda kasih Anda telah diterima.'
     );
     setTimeout(() => setGiftSubmittedMsg(''), 6000);
   };
@@ -333,13 +381,12 @@ export default function App() {
   const handleWishSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!wishContent.trim()) return;
-    const nowStr = 'Baru saja · WIB';
     const senderVal = wishSender.trim() || activeGuest.namaTamu;
     const contentVal = wishContent.trim();
 
     const newWish: WishEntry = {
       id: `wish-${Date.now()}`,
-      timestamp: nowStr,
+      timestamp: 'Baru saja · WIB',
       pin: activeGuest.pin,
       namaPengirim: senderVal,
       statusKehadiran: wishStatus,
@@ -356,9 +403,7 @@ export default function App() {
       isiUcapan: contentVal,
     });
 
-    if (res.wishes && res.wishes.length > 0) {
-      setWishes(res.wishes);
-    }
+    if (res.wishes && res.wishes.length > 0) setWishes(res.wishes);
     setWishSubmittedMsg('Terima kasih, ucapan dan doa restu Anda telah ditambahkan.');
     setTimeout(() => setWishSubmittedMsg(''), 4000);
   };
@@ -366,43 +411,41 @@ export default function App() {
   const filteredWishes =
     wishFilter === 'all' ? wishes : wishes.filter((w) => w.statusKehadiran === wishFilter);
 
-  const activeLightboxPhoto: GalleryPhoto | null =
-    lightboxIndex !== null ? INITIAL_GALLERY_PHOTOS[lightboxIndex] : null;
+  const stepGallery = (delta: number) => {
+    setGalleryIndex(
+      (i) => (i + delta + INITIAL_GALLERY_PHOTOS.length) % INITIAL_GALLERY_PHOTOS.length
+    );
+  };
 
-  // Saat masih locked di cover awal, tampilkan PinGateModal saja
   if (gateState === 'locked') {
     return (
       <PinGateModal
         config={config}
-        guests={guests}
+        guests={[]}
         isOpeningGate={false}
         onStartGateOpen={handleStartGateOpen}
-        colorTheme={colorTheme}
       />
     );
   }
 
+  const inputClass =
+    'w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm focus:outline-none focus:border-[#D4AF37]';
+  const goldButtonClass =
+    'w-full py-3.5 px-6 rounded-xl bg-[#D4AF37] hover:bg-[#e2be46] text-[#0D0A08] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer';
+
   return (
-    <div
-      className={`min-h-screen bg-[#26080E] text-[#FAF3E8] relative overflow-x-hidden theme-${colorTheme} app-theme-root`}
-    >
-      {/* Saat gateState === 'opening', Pintu Gerbang Agung 3D membuka lebar langsung di atas Halaman Utama ini! */}
+    <div className="min-h-screen bg-[#26080E] text-[#FAF3E8] relative overflow-x-hidden theme-maroon-ivory app-theme-root">
       {gateState === 'opening' && (
         <PinGateModal
           config={config}
-          guests={guests}
+          guests={[]}
           isOpeningGate={true}
           onStartGateOpen={handleStartGateOpen}
-          colorTheme={colorTheme}
         />
       )}
 
-      {/* =====================================================================
-          ATMOSFER BUNGA SAKURA 3D & CANOPY SAKURA
-          ===================================================================== */}
       <SakuraPetalShower density={gateState === 'opening' ? 'full' : 'subtle'} />
 
-      {/* Layer Canopy Bunga Sakura di Sudut Kiri-Atas & Kanan-Atas Layar */}
       <div
         className="fixed -top-4 -left-4 w-36 h-36 sm:w-52 sm:h-52 z-20 pointer-events-none opacity-90 anim-sakura-cluster-1"
         aria-hidden="true"
@@ -417,34 +460,25 @@ export default function App() {
       </div>
 
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
-        {/* Cahaya Aura Emas Lembut di Atas Background Polosan Saat Di-scroll */}
         <div
           className="absolute left-1/2 w-[620px] h-[620px] rounded-full bg-[radial-gradient(circle,rgba(212,175,55,0.09)_0%,rgba(184,115,51,0.03)_45%,transparent_72%)] blur-2xl transition-transform duration-300 ease-out"
-          style={{
-            transform: `translate(-50%, ${10 + scrollProgress * 0.55}vh)`,
-          }}
+          style={{ transform: `translate(-50%, ${10 + scrollProgress * 0.55}vh)` }}
         />
-
-        {/* Siluet Gunungan Kembar Paralaks di Kiri & Kanan Layar */}
         <div
           className="hidden xl:block absolute -left-12 top-36 opacity-10 transition-transform duration-300 ease-out"
-          style={{
-            transform: `translateY(${scrollYPos * -0.12}px) rotate(8deg)`,
-          }}
+          style={{ transform: `translateY(${scrollYPos * -0.12}px) rotate(8deg)` }}
         >
           <GununganCrest className="w-64 h-80" />
         </div>
         <div
           className="hidden xl:block absolute -right-12 top-96 opacity-10 transition-transform duration-300 ease-out"
-          style={{
-            transform: `translateY(${scrollYPos * -0.18}px) rotate(-8deg)`,
-          }}
+          style={{ transform: `translateY(${scrollYPos * -0.18}px) rotate(-8deg)` }}
         >
           <GununganCrest className="w-64 h-80" />
         </div>
       </div>
 
-      {/* KOMPAS JALUR PERJALANAN MENGIKUTI DI SISI KANAN LAYAR (Kontras Tinggi) */}
+      {/* KOMPAS PERJALANAN (desktop) */}
       <aside className="hidden lg:flex fixed right-5 top-1/2 -translate-y-1/2 z-30 flex-col items-end gap-2.5 anim-phase3-chrome">
         <div className="px-3.5 py-1.5 rounded-full bg-[#26080E]/95 border border-[#D4AF37]/60 backdrop-blur-md text-[10px] uppercase tracking-[0.2em] text-[#F3E5AB] font-semibold flex items-center gap-1.5 shadow-lg">
           <Sparkles className="w-3 h-3 text-[#D4AF37]" />
@@ -477,37 +511,22 @@ export default function App() {
         </div>
       </aside>
 
-      {/* 1. SECTION 01 (PELAMINAN SAPAAN DENGAN BACKGROUND AULA JOGLO HANYA DI SECTION PERTAMA INI) */}
+      {/* ============================ 1. HERO / SAPAAN ============================ */}
       <section id="hero" className="relative pt-8 sm:pt-12 pb-14 border-b border-[#D4AF37]/25 overflow-hidden">
-        {/* Background Aula Joglo Pelaminan KHUSUS Section Pertama Saja */}
         <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
-          <img
-            src={JOGLO_HALL_BG}
-            onError={(e) => {
-              const target = e.currentTarget;
-              if (target.src !== JOGLO_HALL_FALLBACK) {
-                target.src = JOGLO_HALL_FALLBACK;
-              }
-            }}
-            alt=""
-            className="w-full h-full object-cover object-center"
-          />
-          {/* Scrim yang memudar mulus ke warna polosan #26080E di bagian bawah Section 1 */}
+          <img src={HALL_BG} alt="" className="w-full h-full object-cover object-center" />
           <div className="absolute inset-0 bg-gradient-to-b from-[#26080E]/55 via-[#26080E]/45 to-[#26080E]" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_28%,rgba(243,229,171,0.18)_0%,transparent_58%)]" />
         </div>
 
         <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-8">
-          {/* Panggung Utama di Tengah Aula Joglo: Bingkai Pengantin Berlapis Sakura (1zIE5RHN5-kvCTCf3WKgp288ESs2675-Y) */}
           <div className="flex flex-col items-center text-center mb-8">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#26080E]/90 border border-[#D4AF37]/65 backdrop-blur-md text-[10px] sm:text-xs text-[#F3E5AB] uppercase tracking-[0.22em] font-semibold mb-5 anim-phase3-text-left shadow-lg">
               <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-              <span>The Wedding Of · Yogyakarta</span>
+              <span>The Wedding Of</span>
             </div>
 
-            {/* [0.1s] Bingkai Pengantin Agung Berlapis di Tengah Aula Joglo (Mandala Berputar + 4 Sudut Bunga Sakura + Shimmer Kaca) */}
             <div className="relative flex items-center justify-center anim-phase3-photo-right py-3 w-full max-w-[330px] sm:max-w-[380px] mx-auto">
-              {/* Layer Belakang 1: Halo Cincin Mandala Emas Berputar */}
               <div
                 className="absolute left-1/2 top-1/2 w-72 h-72 sm:w-96 sm:h-96 rounded-full border border-dashed border-[#D4AF37]/60 anim-mandala-spin pointer-events-none"
                 aria-hidden="true"
@@ -517,9 +536,7 @@ export default function App() {
                 aria-hidden="true"
               />
 
-              {/* Layer Bingkai Kubah Berlapis Emas & Krem Gading */}
               <div className="relative z-10 w-full rounded-t-[170px] rounded-b-3xl p-2 sm:p-2.5 bg-gradient-to-b from-[#F3E5AB] via-[#D4AF37] to-[#8C6D1F] shadow-[0_25px_75px_rgba(15,2,5,0.92)]">
-                {/* 4 Rangkaian Bunga Sakura Mekar di Keempat Sudut Bingkai Pengantin */}
                 <div className="anim-sakura-cluster-1 absolute -top-6 -left-6 sm:-top-8 sm:-left-8 w-24 h-24 sm:w-32 sm:h-32 z-30 pointer-events-none">
                   <SakuraFloralCluster className="w-full h-full anim-sakura-sway" />
                 </div>
@@ -535,41 +552,27 @@ export default function App() {
 
                 <div className="p-2 sm:p-3 rounded-t-[160px] rounded-b-2xl bg-[#FAF3E8] border border-[#8B1C29]/35">
                   <div className="relative w-full h-[370px] sm:h-[420px] rounded-t-[150px] rounded-b-xl overflow-hidden border-2 border-[#D4AF37] bg-[#26080E] flex flex-col justify-end">
-                    <img
-                      src={COUPLE_DRIVE_PHOTO}
-                      onLoad={triggerGalleryPreloadAfterHero}
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        if (target.src !== COUPLE_DRIVE_FALLBACK) {
-                          target.src = COUPLE_DRIVE_FALLBACK;
-                        } else {
-                          triggerGalleryPreloadAfterHero();
-                        }
-                      }}
-                      alt="Potret Pernikahan Ulfa Azizah dan Dimas"
-                      referrerPolicy="no-referrer"
+                    <SmartImage
+                      photo={PHOTOS.hero}
+                      driveSize="w1000"
+                      onLoad={triggerPreloadAfterHero}
+                      onError={triggerPreloadAfterHero}
+                      alt="Potret Pernikahan Ulfa Azizah dan Adimas Nopiyanto"
                       decoding="async"
                       fetchPriority="high"
-                      className="absolute inset-0 w-full h-full object-cover object-[50%_62%]"
+                      className="absolute inset-0 w-full h-full object-cover object-[50%_55%]"
                     />
-
-                    {/* Kilau Kaca Emas Melintas di Atas Foto Pengantin */}
                     <div
                       className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/25 to-transparent anim-shimmer-sweep pointer-events-none"
                       aria-hidden="true"
                     />
-
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#26080E]/95 via-[#26080E]/20 to-transparent" />
-                    <div className="relative z-10 p-5 sm:p-6 text-center">
-                      <p className="text-[10px] uppercase tracking-[0.24em] text-[#F3E5AB] font-semibold">
-                        Pasangan Berbahagia
-                      </p>
-                      <h1 className="font-serif-jawa text-3xl sm:text-4xl text-[#FAF3E8] mt-1 font-semibold">
-                        {config.namaPanggilanWanita}{' '}
-                        <span className="italic font-normal text-[#F3E5AB]">&amp;</span>{' '}
-                        {config.namaPanggilanPria}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#26080E]/95 via-[#26080E]/15 to-transparent" />
+                    <div className="relative z-10 px-4 pb-5 pt-6 sm:pb-6 text-center">
+                      <h1 className="font-serif-jawa text-2xl sm:text-3xl text-[#FAF3E8] font-semibold leading-tight">
+                        Ulfa Azizah <span className="italic font-normal text-[#F3E5AB]">&amp;</span>{' '}
+                        Adimas Nopiyanto
                       </h1>
-                      <p className="text-xs text-[#FAF3E8]/90 mt-1">{config.tanggalTeksMasehi}</p>
+                      <p className="text-xs text-[#F3E5AB] mt-1.5 tracking-wide">{config.tanggalTeksMasehi}</p>
                     </div>
                   </div>
                 </div>
@@ -577,17 +580,15 @@ export default function App() {
             </div>
           </div>
 
-          {/* Kartu Sapaan Tamu, Nama Mempelai, Kutipan Ayat & Tombol CTA di Bawah Bingkai Pengantin (Bisa Langsung Di-scroll!) */}
           <div className="max-w-4xl mx-auto bg-[#15100C] border border-[#D4AF37]/35 rounded-2xl p-6 sm:p-10 shadow-[0_25px_70px_rgba(12,2,4,0.85)]">
             <div className="anim-phase3-text-left text-center">
               <p className="text-xs uppercase tracking-[0.2em] text-[#D4AF37] font-semibold">
-                Undangan Pernikahan · {config.namaTempat}
+                Undangan Pernikahan
               </p>
               <h2 className="font-serif-jawa text-3xl sm:text-5xl font-semibold text-[#F5EFE6] mt-2 tracking-tight">
                 {config.namaLengkapWanita} &amp; {config.namaLengkapPria}
               </h2>
 
-              {/* Kotak Sapaan Tamu Otomatis dengan Kontras Tinggi */}
               <div className="mt-6 p-5 sm:p-6 rounded-xl bg-[#0D0A08]/90 border border-[#D4AF37]/40 max-w-2xl mx-auto">
                 <p className="text-xs uppercase tracking-[0.16em] text-[#D4AF37] font-semibold">
                   Kepada Yth. Bapak / Ibu / Saudara / i:
@@ -596,100 +597,55 @@ export default function App() {
                   {activeGuest.namaTamu}
                 </h3>
                 <p className="text-xs sm:text-sm text-[#B8A898] mt-1">
-                  {activeGuest.gelarAtauInstansi} · {activeGuest.kategori} · Kuota Undangan:{' '}
-                  <span className="text-[#F3E5AB] font-semibold">
-                    {activeGuest.kuotaMaksimal} Orang
-                  </span>
+                  Kuota undangan:{' '}
+                  <span className="text-[#F3E5AB] font-semibold">{activeGuest.kuotaMaksimal} orang</span>
                 </p>
               </div>
             </div>
 
-            {/* [0.7s] Kutipan Ayat & Tombol CTA */}
             <blockquote className="mt-6 pt-5 border-t border-[#D4AF37]/20 text-center max-w-2xl mx-auto anim-phase3-quote-cta">
               <p className="font-serif-jawa italic text-base sm:text-lg text-[#F3E5AB] leading-relaxed">
-                &ldquo;{config.kutipanJawa}&rdquo;
+                &ldquo;{config.kutipanAyat}&rdquo;
               </p>
-              <footer className="text-xs text-[#B8A898] mt-1.5">{config.artiKutipanJawa}</footer>
+              <footer className="text-xs text-[#B8A898] mt-1.5">{config.sumberKutipan}</footer>
             </blockquote>
 
-            <div className="mt-7 pt-5 border-t border-[#D4AF37]/20 flex flex-wrap items-center justify-center gap-3 anim-phase3-quote-cta">
-              <a
-                href="#rsvp"
-                className="px-6 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#e2be46] text-[#0D0A08] font-semibold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0"
-              >
-                Konfirmasi Kehadiran (RSVP)
-              </a>
-              <a
-                href="#wedding-gift"
-                className="px-6 py-3 rounded-xl border border-[#D4AF37]/40 text-[#F3E5AB] hover:bg-[#D4AF37]/10 font-medium text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0"
-              >
-                Kirim Wedding Gift
-              </a>
+            <div className="mt-7 pt-5 border-t border-[#D4AF37]/20 flex justify-center anim-phase3-quote-cta">
               <a
                 href="#mempelai"
-                className="px-6 py-3 rounded-xl border border-[#D4AF37]/40 text-[#F3E5AB] hover:bg-[#D4AF37]/10 font-medium text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0"
+                className="px-6 py-3 rounded-xl border border-[#D4AF37]/40 text-[#F3E5AB] hover:bg-[#D4AF37]/10 font-medium text-xs sm:text-sm transition-colors whitespace-nowrap"
               >
                 Scroll Isi Undangan ↓
               </a>
             </div>
           </div>
 
-          {/* [1.0s] FULL-WIDTH 4-COLUMN COUNTDOWN STRIP BELOW HERO SPLIT */}
           <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-4 anim-phase3-chrome">
-            <div className="bg-[#15100C] border border-[#D4AF37]/20 rounded-xl p-4 flex items-center justify-between">
-              <div>
-                <span className="text-xs uppercase tracking-widest text-[#B8A898] block">
-                  Menuju Hari H
+            {[
+              { label: 'Menuju Hari H', unit: 'Hari', value: countdown.days },
+              { label: 'Waktu Tersisa', unit: 'Jam', value: countdown.hours },
+              { label: 'Waktu Tersisa', unit: 'Menit', value: countdown.mins },
+              { label: 'Hitungan Mundur', unit: 'Detik', value: countdown.secs },
+            ].map((c) => (
+              <div
+                key={c.unit}
+                className="bg-[#15100C] border border-[#D4AF37]/20 rounded-xl p-4 flex items-center justify-between"
+              >
+                <div>
+                  <span className="text-xs uppercase tracking-widest text-[#B8A898] block">{c.label}</span>
+                  <span className="text-xs text-[#D4AF37] mt-0.5 block">{c.unit}</span>
+                </div>
+                <span className="font-mono-tabular text-3xl sm:text-4xl font-semibold text-[#F3E5AB]">
+                  {c.value}
                 </span>
-                <span className="text-xs text-[#D4AF37] mt-0.5 block">Hari</span>
               </div>
-              <span className="font-mono-tabular text-3xl sm:text-4xl font-semibold text-[#F3E5AB]">
-                {countdown.days}
-              </span>
-            </div>
-
-            <div className="bg-[#15100C] border border-[#D4AF37]/20 rounded-xl p-4 flex items-center justify-between">
-              <div>
-                <span className="text-xs uppercase tracking-widest text-[#B8A898] block">
-                  Waktu Tersisa
-                </span>
-                <span className="text-xs text-[#D4AF37] mt-0.5 block">Jam</span>
-              </div>
-              <span className="font-mono-tabular text-3xl sm:text-4xl font-semibold text-[#F3E5AB]">
-                {countdown.hours}
-              </span>
-            </div>
-
-            <div className="bg-[#15100C] border border-[#D4AF37]/20 rounded-xl p-4 flex items-center justify-between">
-              <div>
-                <span className="text-xs uppercase tracking-widest text-[#B8A898] block">
-                  Waktu Tersisa
-                </span>
-                <span className="text-xs text-[#D4AF37] mt-0.5 block">Menit</span>
-              </div>
-              <span className="font-mono-tabular text-3xl sm:text-4xl font-semibold text-[#F3E5AB]">
-                {countdown.mins}
-              </span>
-            </div>
-
-            <div className="bg-[#15100C] border border-[#D4AF37]/20 rounded-xl p-4 flex items-center justify-between">
-              <div>
-                <span className="text-xs uppercase tracking-widest text-[#B8A898] block">
-                  Hitungan Mundur
-                </span>
-                <span className="text-xs text-[#D4AF37] mt-0.5 block">Detik</span>
-              </div>
-              <span className="font-mono-tabular text-3xl sm:text-4xl font-semibold text-[#D4AF37]">
-                {countdown.secs}
-              </span>
-            </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* MAIN INVITATION CONTENT (BACKGROUND POLOSAN SAAT DI-SCROLL KE BAWAH) */}
-      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-8 pb-28">
-        {/* 2. COUPLE PROFILE & EVENT SCHEDULE SECTION */}
+      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-8 pb-10">
+        {/* ============================ 2. MEMPELAI ============================ */}
         <section id="mempelai" className="py-16 border-b border-[#D4AF37]/20">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <GununganCrest className="w-14 h-20 mx-auto mb-3" />
@@ -704,183 +660,43 @@ export default function App() {
             </p>
           </div>
 
-          {/* Couple Portrait Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
-            {/* Bride Card */}
-            <div className="bg-[#15100C] border border-[#D4AF37]/25 rounded-2xl overflow-hidden flex flex-col sm:flex-row">
-              <div className="sm:w-2/5 min-h-[260px] relative bg-[#1E1610]">
-                <img
-                  src={getDriveThumbnailUrl(DRIVE_PHOTO_IDS.mempelaiWanita, 'w800')}
-                  onError={(e) => {
-                    const target = e.currentTarget;
-                    const fallback = '/src/assets/images/bride_portrait_jawa_1794054526375.jpg';
-                    if (!target.src.endsWith(fallback)) {
-                      target.src = fallback;
-                    }
-                  }}
-                  alt={config.namaLengkapWanita}
-                  referrerPolicy="no-referrer"
-                  loading="eager"
-                  decoding="async"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="sm:w-3/5 p-6 sm:p-8 flex flex-col justify-between">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.18em] text-[#D4AF37] font-medium">
-                    Mempelai Wanita
-                  </p>
-                  <h3 className="font-serif-jawa text-2xl sm:text-3xl font-semibold text-[#F5EFE6] mt-2 leading-snug">
-                    {config.namaLengkapWanita}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#B8A898] mt-3 leading-relaxed">
-                    {config.putriDariWanita}
-                  </p>
-                </div>
-                <div className="mt-6 pt-4 border-t border-[#D4AF37]/15 text-xs text-[#B8A898]">
-                  <span>Yogyakarta</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Groom Card */}
-            <div className="bg-[#15100C] border border-[#D4AF37]/25 rounded-2xl overflow-hidden flex flex-col sm:flex-row">
-              <div className="sm:w-2/5 min-h-[260px] relative bg-[#1E1610]">
-                <img
-                  src={getDriveThumbnailUrl(DRIVE_PHOTO_IDS.mempelaiPria, 'w800')}
-                  onError={(e) => {
-                    const target = e.currentTarget;
-                    const fallback = '/src/assets/images/groom_portrait_jawa_1794054528339.jpg';
-                    if (!target.src.endsWith(fallback)) {
-                      target.src = fallback;
-                    }
-                  }}
-                  alt={config.namaLengkapPria}
-                  referrerPolicy="no-referrer"
-                  loading="eager"
-                  decoding="async"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="sm:w-3/5 p-6 sm:p-8 flex flex-col justify-between">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.18em] text-[#D4AF37] font-medium">
-                    Mempelai Pria
-                  </p>
-                  <h3 className="font-serif-jawa text-2xl sm:text-3xl font-semibold text-[#F5EFE6] mt-2 leading-snug">
-                    {config.namaLengkapPria}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#B8A898] mt-3 leading-relaxed">
-                    {config.putraDariPria}
-                  </p>
-                </div>
-                <div className="mt-6 pt-4 border-t border-[#D4AF37]/15 text-xs text-[#B8A898]">
-                  <span>Jakarta · Yogyakarta</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <JavaneseSectionDivider label="Rangkaian Acara" />
-
-          {/* 3-Column Event Schedule Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
-            <div className="bg-[#15100C] border border-[#D4AF37]/25 rounded-2xl p-6 flex flex-col justify-between">
-              <div>
-                <p className="text-xs uppercase tracking-[0.18em] text-[#D4AF37] font-medium">
-                  01. Akad Nikah
-                </p>
-                <h3 className="font-serif-jawa text-2xl font-semibold text-[#F5EFE6] mt-1">
-                  Ijab Qobul
-                </h3>
-                <p className="text-xs text-[#B8A898] mt-2 leading-relaxed">
-                  Prosesi pengucapan janji suci pernikahan di hadapan penghulu, orang tua, dan saksi keluarga.
-                </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-[#D4AF37]/15 space-y-1.5 text-xs text-[#F3E5AB]">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>{config.tanggalTeksMasehi}</span>
-                </div>
-                <div className="flex items-center gap-2 font-mono-tabular">
-                  <Clock className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>{config.waktuAkad}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#15100C] border border-[#D4AF37]/25 rounded-2xl p-6 flex flex-col justify-between">
-              <div>
-                <p className="text-xs uppercase tracking-[0.18em] text-[#D4AF37] font-medium">
-                  02. Prosesi Adat
-                </p>
-                <h3 className="font-serif-jawa text-2xl font-semibold text-[#F5EFE6] mt-1">
-                  Upacara Panggih &amp; Sungkeman
-                </h3>
-                <p className="text-xs text-[#B8A898] mt-2 leading-relaxed">
-                  Prosesi pertemuan kedua mempelai dengan adat Jawa dilanjutkan sungkeman kepada orang tua.
-                </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-[#D4AF37]/15 space-y-1.5 text-xs text-[#F3E5AB]">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>{config.tanggalTeksMasehi}</span>
-                </div>
-                <div className="flex items-center gap-2 font-mono-tabular">
-                  <Clock className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>{config.waktuPanggih}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#15100C] border border-[#D4AF37]/25 rounded-2xl p-6 flex flex-col justify-between">
-              <div>
-                <p className="text-xs uppercase tracking-[0.18em] text-[#D4AF37] font-medium">
-                  03. Resepsi Pernikahan
-                </p>
-                <h3 className="font-serif-jawa text-2xl font-semibold text-[#F5EFE6] mt-1">
-                  Syukuran &amp; Ramah Tamah
-                </h3>
-                <p className="text-xs text-[#B8A898] mt-2 leading-relaxed">
-                  Jamuan ramah tamah bersama keluarga besar, kerabat, dan seluruh tamu undangan.
-                </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-[#D4AF37]/15 space-y-1.5 text-xs text-[#F3E5AB]">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>{config.tanggalTeksMasehi}</span>
-                </div>
-                <div className="flex items-center gap-2 font-mono-tabular">
-                  <Clock className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>{config.waktuResepsi}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Venue Location Banner */}
-          <div className="mt-6 bg-[#15100C] border border-[#D4AF37]/25 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <MapPin className="w-5 h-5 text-[#D4AF37] shrink-0 mt-1" />
-              <div>
-                <h4 className="font-serif-jawa text-xl font-semibold text-[#F5EFE6]">
-                  {config.namaTempat}
-                </h4>
-                <p className="text-xs text-[#B8A898] mt-0.5">{config.alamatTempat}</p>
-              </div>
-            </div>
-            <a
-              href={config.googleMapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2.5 rounded-xl border border-[#D4AF37]/50 text-[#F3E5AB] hover:bg-[#D4AF37]/15 text-xs font-medium transition-colors whitespace-nowrap shrink-0 text-center"
-            >
-              Buka Lokasi di Google Maps
-            </a>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-10 items-stretch max-w-4xl mx-auto">
+            <CoupleProfileCard
+              label="Mempelai Wanita"
+              photo={PHOTOS.mempelaiWanita}
+              namaLengkap={config.namaLengkapWanita}
+              keterangan={config.putriDariWanita}
+              instagramUrl={config.instagramWanita}
+              instagramHandle={config.instagramHandleWanita}
+            />
+            <p className="md:hidden font-serif-jawa italic text-5xl text-[#D4AF37] text-center -my-2">&amp;</p>
+            <CoupleProfileCard
+              label="Mempelai Pria"
+              photo={PHOTOS.mempelaiPria}
+              namaLengkap={config.namaLengkapPria}
+              keterangan={config.putraDariPria}
+              instagramUrl={config.instagramPria}
+              instagramHandle={config.instagramHandlePria}
+            />
           </div>
         </section>
 
-        {/* 2B. LOVE STORY SECTION (PERJALANAN CINTA ULFA & DIMAS) */}
+        {/* ============================ 3. RANGKAIAN ACARA ============================ */}
+        <section id="acara" className="py-16 border-b border-[#D4AF37]/20">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <JavaneseSectionDivider label="Rangkaian Acara" />
+            <p className="text-sm text-[#B8A898] leading-relaxed">
+              Tanpa mengurangi rasa hormat, perkenankan kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara pernikahan kami:
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-10 max-w-3xl mx-auto">
+            {config.acara.map((ev) => (
+              <EventArchCard key={ev.id} event={ev} />
+            ))}
+          </div>
+        </section>
+
+        {/* ============================ 4. LOVE STORY ============================ */}
         <section id="love-story" className="py-16 border-b border-[#D4AF37]/20">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <div className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">
@@ -896,186 +712,173 @@ export default function App() {
           </div>
 
           <div className="relative max-w-4xl mx-auto">
-            {/* Garis Vertikal Emas Penghubung Timeline */}
             <div
               className="hidden md:block absolute left-1/2 top-4 bottom-4 w-px -translate-x-1/2 bg-gradient-to-b from-[#D4AF37]/20 via-[#D4AF37]/65 to-[#D4AF37]/20"
               aria-hidden="true"
             />
-
             <div className="space-y-8">
-              {LOVE_STORY_ITEMS.map((item, idx) => {
-                const isEven = idx % 2 === 0;
-                return (
-                  <div
-                    key={item.id}
-                    className={`relative flex flex-col md:flex-row items-stretch ${
-                      isEven ? 'md:flex-row' : 'md:flex-row-reverse'
-                    } gap-6 md:gap-10`}
-                  >
-                    {/* Titik Ornamen Emas di Tengah Garis Timeline */}
-                    <div
-                      className="hidden md:flex absolute left-1/2 top-8 -translate-x-1/2 z-10 w-9 h-9 rounded-full bg-[#26080E] border-2 border-[#D4AF37] items-center justify-center shadow-[0_0_18px_rgba(212,175,55,0.45)]"
-                      aria-hidden="true"
-                    >
-                      <Heart className="w-3.5 h-3.5 text-[#F3E5AB]" />
-                    </div>
-
-                    <div className="md:w-1/2">
-                      <div className="bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-2xl p-6 sm:p-7 shadow-[0_16px_40px_rgba(12,2,4,0.55)] h-full flex flex-col justify-between">
-                        <div>
-                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                            <span className="text-[11px] uppercase tracking-[0.2em] font-bold text-[#8B1C29]">
-                              {item.phase}
-                            </span>
-                            <span className="px-3 py-0.5 rounded-full bg-[#8B1C29]/10 border border-[#8B1C29]/30 font-mono-tabular text-[11px] font-semibold text-[#8B1C29]">
-                              {item.period}
-                            </span>
-                          </div>
-                          <h3 className="font-serif-jawa text-2xl sm:text-3xl font-bold text-[#2B0910] mt-1">
-                            {item.title}
-                          </h3>
-                          <p className="text-xs sm:text-sm text-[#5C232C] mt-3 leading-relaxed">
-                            {item.story}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="hidden md:block md:w-1/2" aria-hidden="true" />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* 3. BENTO GALLERY & LIGHTBOX SECTION */}
-        <section id="galeri" className="py-16 border-b border-[#D4AF37]/20">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-            <div>
-              <p className="text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">
-                Galeri Foto Pre-Wedding ({INITIAL_GALLERY_PHOTOS.length} Foto)
-              </p>
-              <h2 className="font-serif-jawa text-3xl sm:text-4xl font-semibold text-[#F5EFE6] mt-1">
-                Momen Kebahagiaan Ulfa &amp; Dimas
-              </h2>
-            </div>
-            <p className="text-xs text-[#B8A898]">
-              Klik pada foto untuk memperbesar tampilan penuh
-            </p>
-          </div>
-
-          {/* Bento Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-5">
-            {INITIAL_GALLERY_PHOTOS.map((photo, index) => {
-              const mod = index % 5;
-              const spanClasses =
-                mod === 0
-                  ? 'md:col-span-8 min-h-[340px]'
-                  : mod === 1
-                  ? 'md:col-span-4 min-h-[340px]'
-                  : 'md:col-span-4 min-h-[300px]';
-
-              return (
-                <button
-                  key={photo.id}
-                  type="button"
-                  onClick={() => setLightboxIndex(index)}
-                  className={`${spanClasses} group relative rounded-2xl overflow-hidden border border-[#D4AF37]/35 bg-[#1B0509] text-left flex flex-col justify-end cursor-pointer focus:outline-none focus:border-[#D4AF37]`}
+              {LOVE_STORY_ITEMS.map((item, idx) => (
+                <div
+                  key={item.id}
+                  className={`relative flex flex-col items-stretch ${
+                    idx % 2 === 0 ? 'md:flex-row' : 'md:flex-row-reverse'
+                  } gap-6 md:gap-10`}
                 >
-                  <img
-                    src={photo.imageUrl}
-                    onError={(e) => {
-                      const target = e.currentTarget;
-                      if (!target.src.endsWith('/images/pengantin_baru_drive.jpg')) {
-                        target.src = '/images/pengantin_baru_drive.jpg';
-                      }
-                    }}
-                    alt={photo.title}
-                    referrerPolicy="no-referrer"
-                    loading="eager"
-                    decoding="async"
-                    className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
-                  <div className="relative z-10 p-5">
-                    <div className="flex items-center gap-2 text-[11px] text-[#F3E5AB] uppercase tracking-wider font-semibold">
-                      <span>{photo.category}</span>
-                    </div>
-                    <h3 className="font-serif-jawa text-xl font-semibold text-[#FAF3E8] mt-1">
-                      {photo.title}
-                    </h3>
+                  <div
+                    className="hidden md:flex absolute left-1/2 top-8 -translate-x-1/2 z-10 w-9 h-9 rounded-full bg-[#26080E] border-2 border-[#D4AF37] items-center justify-center shadow-[0_0_18px_rgba(212,175,55,0.45)]"
+                    aria-hidden="true"
+                  >
+                    <Heart className="w-3.5 h-3.5 text-[#F3E5AB]" />
                   </div>
-                </button>
-              );
-            })}
+                  <div className="md:w-1/2">
+                    <div className="bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-2xl p-6 sm:p-7 shadow-[0_16px_40px_rgba(12,2,4,0.55)] h-full">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <span className="text-[11px] uppercase tracking-[0.2em] font-bold text-[#8B1C29]">
+                          {item.phase}
+                        </span>
+                        <span className="px-3 py-0.5 rounded-full bg-[#8B1C29]/10 border border-[#8B1C29]/30 text-[11px] font-semibold text-[#8B1C29]">
+                          {item.period}
+                        </span>
+                      </div>
+                      <h3 className="font-serif-jawa text-2xl sm:text-3xl font-bold text-[#2B0910] mt-1">
+                        {item.title}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-[#5C232C] mt-3 leading-relaxed">{item.story}</p>
+                    </div>
+                  </div>
+                  <div className="hidden md:block md:w-1/2" aria-hidden="true" />
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
-        {/* 4. INTERACTIVE RSVP SECTION (DENGAN BACKGROUND BERBAYANG ID: 1Tw8kQBOkkJnjH5loQKd0kWyHRhq0EGIb) */}
+        {/* ============================ 5. GALERI (foto besar + thumbnail) ============================ */}
+        <section id="galeri" className="py-16 border-b border-[#D4AF37]/20">
+          <div className="text-center max-w-2xl mx-auto mb-8">
+            <p className="text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">Galeri Foto</p>
+            <h2 className="font-serif-jawa text-3xl sm:text-4xl font-semibold text-[#F5EFE6] mt-1">
+              Momen Kebahagiaan {config.namaPanggilanWanita} &amp; {config.namaPanggilanPria}
+            </h2>
+          </div>
+
+          <div className="max-w-md mx-auto">
+            <div className="relative p-2 rounded-[26px] bg-gradient-to-b from-[#F3E5AB] via-[#D4AF37] to-[#8C6D1F] shadow-[0_22px_60px_rgba(12,2,4,0.75)]">
+              <SakuraFloralCluster className="w-20 h-20 absolute -top-5 -left-5 z-20 pointer-events-none" />
+              <SakuraFloralCluster className="w-20 h-20 absolute -bottom-5 -right-5 z-20 scale-[-1] pointer-events-none" />
+              <div
+                className="relative aspect-[3/4] rounded-[20px] overflow-hidden bg-[#1B0509]"
+                onTouchStart={(e) => {
+                  touchStartX.current = e.touches[0].clientX;
+                }}
+                onTouchEnd={(e) => {
+                  if (touchStartX.current === null) return;
+                  const dx = e.changedTouches[0].clientX - touchStartX.current;
+                  if (Math.abs(dx) > 40) stepGallery(dx < 0 ? 1 : -1);
+                  touchStartX.current = null;
+                }}
+              >
+                {INITIAL_GALLERY_PHOTOS.map((p, idx) => (
+                  <SmartImage
+                    key={p.id}
+                    photo={p.photo}
+                    driveSize="w1000"
+                    alt={`Ulfa & Adimas · ${p.title}`}
+                    decoding="async"
+                    className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+                      idx === galleryIndex ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  />
+                ))}
+                <button
+                  type="button"
+                  onClick={() => stepGallery(-1)}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#26080E]/70 border border-[#D4AF37]/60 text-[#F3E5AB] flex items-center justify-center cursor-pointer"
+                  aria-label="Foto sebelumnya"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepGallery(1)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#26080E]/70 border border-[#D4AF37]/60 text-[#F3E5AB] flex items-center justify-center cursor-pointer"
+                  aria-label="Foto berikutnya"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-3 mt-5">
+              {INITIAL_GALLERY_PHOTOS.map((p, idx) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setGalleryIndex(idx)}
+                  className={`relative aspect-[3/4] rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                    idx === galleryIndex
+                      ? 'border-[#F3E5AB] scale-105 shadow-[0_8px_20px_rgba(212,175,55,0.35)]'
+                      : 'border-[#D4AF37]/35 opacity-60 hover:opacity-90'
+                  }`}
+                  aria-label={`Tampilkan ${p.title}`}
+                >
+                  <SmartImage
+                    photo={p.photo}
+                    driveSize="w600"
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ============================ 6. RSVP ============================ */}
         <section
           id="rsvp"
           className="relative py-16 px-5 sm:px-10 my-6 rounded-3xl overflow-hidden border border-[#D4AF37]/30 shadow-[0_20px_60px_rgba(12,2,4,0.65)]"
         >
-          {/* Background Gambar Berbayang (Overlay) untuk Section Konfirmasi Kehadiran Tamu */}
           <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
-            <img
-              src="/images/bg_rsvp_drive.jpg"
-              onError={(e) => {
-                const target = e.currentTarget;
-                const fallback = getDriveThumbnailUrl(DRIVE_PHOTO_IDS.bgRsvp, 'w1000');
-                if (target.src !== fallback) {
-                  target.src = fallback;
-                }
-              }}
+            <SmartImage
+              photo={INITIAL_GALLERY_PHOTOS[2].photo}
+              driveSize="w1000"
               alt=""
-              referrerPolicy="no-referrer"
+              loading="lazy"
               decoding="async"
-              className="w-full h-full object-cover object-[50%_48%] opacity-65 scale-105"
+              className="w-full h-full object-cover object-[50%_40%] opacity-55 scale-105"
             />
-            {/* Lapisan Overlay Berbayang Maroon & Vignette Halus (Lebih Terang agar Foto Jelas Terlihat) */}
-            <div className="absolute inset-0 bg-gradient-to-b from-[#26080E]/65 via-[#26080E]/35 to-[#26080E]/70" />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#26080E]/70 via-[#26080E]/45 to-[#26080E]/75" />
             <div className="absolute inset-0 bg-gradient-to-r from-[#26080E]/55 via-transparent to-[#26080E]/55" />
           </div>
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            {/* Left Column: RSVP Explanation & Current Guest Quota */}
             <div className="lg:col-span-5">
-              <p className="text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">
-                RSVP Kehadiran
-              </p>
+              <p className="text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">RSVP Kehadiran</p>
               <h2 className="font-serif-jawa text-3xl sm:text-4xl font-semibold text-[#F5EFE6] mt-2 headline-balance">
                 Konfirmasi Kehadiran Tamu
               </h2>
-              <p className="text-sm text-[#B8A898] mt-3 leading-relaxed">
+              <p className="text-sm text-[#E8D5C4] mt-3 leading-relaxed">
                 Merupakan suatu kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir untuk memberikan doa restu.
               </p>
-
-              <div className="mt-6 p-5 rounded-2xl bg-[#15100C] border border-[#D4AF37]/25 space-y-3">
-                <div className="flex items-center justify-between text-xs">
+              <div className="mt-6 p-5 rounded-2xl bg-[#15100C]/90 border border-[#D4AF37]/25 space-y-3">
+                <div className="flex items-center justify-between gap-3 text-xs">
                   <span className="text-[#B8A898]">Nama Tamu Undangan</span>
-                  <span className="font-medium text-[#F5EFE6]">{activeGuest.namaTamu}</span>
+                  <span className="font-medium text-[#F5EFE6] text-right">{activeGuest.namaTamu}</span>
                 </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#B8A898]">Asal / Keterangan</span>
-                  <span className="text-[#F3E5AB]">{activeGuest.gelarAtauInstansi}</span>
-                </div>
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between gap-3 text-xs">
                   <span className="text-[#B8A898]">Kuota Undangan</span>
-                  <span className="font-mono-tabular text-[#F5EFE6]">
-                    Maksimal {activeGuest.kuotaMaksimal} Orang
-                  </span>
+                  <span className="text-[#F5EFE6]">Maksimal {activeGuest.kuotaMaksimal} Orang</span>
                 </div>
               </div>
             </div>
 
-            {/* Right Column: RSVP Form */}
-            <div className="lg:col-span-7 bg-[#15100C] border border-[#D4AF37]/25 rounded-2xl p-6 sm:p-8">
+            <div className="lg:col-span-7 bg-[#15100C]/95 border border-[#D4AF37]/25 rounded-2xl p-6 sm:p-8">
               <form onSubmit={handleRsvpSubmit} className="space-y-5">
                 <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">
-                    Nama Tamu (Terisi Otomatis)
-                  </label>
+                  <label className="block text-xs text-[#B8A898] mb-1.5">Nama Tamu (Terisi Otomatis)</label>
                   <input
                     type="text"
                     value={activeGuest.namaTamu}
@@ -1086,76 +889,57 @@ export default function App() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs text-[#B8A898] mb-1.5">
-                      Konfirmasi Kehadiran
-                    </label>
+                    <label className="block text-xs text-[#B8A898] mb-1.5">Konfirmasi Kehadiran</label>
                     <select
                       value={rsvpStatus}
-                      onChange={(e) =>
-                        setRsvpStatus(e.target.value as 'Hadir' | 'Berhalangan')
-                      }
-                      className="w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm focus:outline-none focus:border-[#D4AF37]"
+                      onChange={(e) => setRsvpStatus(e.target.value as 'Hadir' | 'Berhalangan')}
+                      className={inputClass}
                     >
                       <option value="Hadir">InsyaAllah Hadir</option>
                       <option value="Berhalangan">Mohon Maaf Berhalangan Hadir</option>
                     </select>
                   </div>
-
                   <div>
-                    <label className="block text-xs text-[#B8A898] mb-1.5">
-                      Jumlah Tamu yang Hadir
-                    </label>
+                    <label className="block text-xs text-[#B8A898] mb-1.5">Jumlah Tamu yang Hadir</label>
                     <select
                       value={rsvpCount}
                       onChange={(e) => setRsvpCount(Number(e.target.value))}
                       disabled={rsvpStatus === 'Berhalangan'}
-                      className="w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm font-mono-tabular focus:outline-none focus:border-[#D4AF37] disabled:opacity-50"
+                      className={`${inputClass} disabled:opacity-50`}
                     >
-                      {Array.from({ length: activeGuest.kuotaMaksimal }, (_, i) => i + 1).map(
-                        (num) => (
-                          <option key={num} value={num}>
-                            {num} Orang
-                          </option>
-                        )
-                      )}
+                      {Array.from({ length: Math.max(1, activeGuest.kuotaMaksimal) }, (_, i) => i + 1).map((num) => (
+                        <option key={num} value={num}>
+                          {num} Orang
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">
-                    Sesi Acara yang Dihadiri
-                  </label>
+                  <label className="block text-xs text-[#B8A898] mb-1.5">Sesi Acara yang Dihadiri</label>
                   <select
                     value={rsvpSession}
-                    onChange={(e) =>
-                      setRsvpSession(e.target.value as RsvpEntry['sesiAcara'])
-                    }
+                    onChange={(e) => setRsvpSession(e.target.value)}
                     disabled={rsvpStatus === 'Berhalangan'}
-                    className="w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm focus:outline-none focus:border-[#D4AF37] disabled:opacity-50"
+                    className={`${inputClass} disabled:opacity-50`}
                   >
-                    <option value="Akad, Panggih & Pahargyan Agung">
-                      Akad Nikah &amp; Resepsi Pernikahan
-                    </option>
-                    <option value="Pahargyan Agung (Resepsi)">
-                      Resepsi Pernikahan Saja (11.00 – 14.00 WIB)
-                    </option>
-                    <option value="Akad & Panggih Saja">
-                      Akad Nikah Saja (08.00 – 10.00 WIB)
-                    </option>
+                    {RSVP_SESSIONS.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">
-                    Pesan / Catatan Tambahan (Opsional)
-                  </label>
+                  <label className="block text-xs text-[#B8A898] mb-1.5">Pesan / Catatan Tambahan (Opsional)</label>
                   <textarea
                     rows={2}
                     value={rsvpNotes}
                     onChange={(e) => setRsvpNotes(e.target.value)}
                     placeholder="Tuliskan catatan jika ada..."
-                    className="w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm focus:outline-none focus:border-[#D4AF37]"
+                    className={inputClass}
                   />
                 </div>
 
@@ -1166,10 +950,7 @@ export default function App() {
                   </div>
                 )}
 
-                <button
-                  type="submit"
-                  className="w-full py-3.5 px-6 rounded-xl bg-[#D4AF37] hover:bg-[#e2be46] text-[#0D0A08] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
+                <button type="submit" className={goldButtonClass}>
                   <Send className="w-4 h-4" />
                   <span>Kirim Konfirmasi Kehadiran</span>
                 </button>
@@ -1178,250 +959,88 @@ export default function App() {
           </div>
         </section>
 
-        {/* 5. WEDDING GIFT & CONFIRMATION SECTION */}
+        {/* ============================ 7. WEDDING GIFT ============================ */}
         <section id="wedding-gift" className="py-16 border-b border-[#D4AF37]/20">
-          <div className="text-center max-w-2xl mx-auto mb-12">
-            <p className="text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">
-              Tanda Kasih Pernikahan
-            </p>
-            <h2 className="font-serif-jawa text-3xl sm:text-4xl font-semibold text-[#F5EFE6] mt-2">
-              Wedding Gift &amp; Konfirmasi
+          <div className="relative max-w-xl mx-auto bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-3xl px-6 py-12 sm:px-10 text-center shadow-[0_22px_60px_rgba(12,2,4,0.7)] overflow-hidden">
+            <div className="absolute inset-2.5 rounded-[20px] border border-[#8B1C29]/25 pointer-events-none" />
+            <SakuraFloralCluster className="w-20 h-20 absolute -top-2 -left-2 opacity-90 pointer-events-none" />
+            <SakuraFloralCluster className="w-20 h-20 absolute -bottom-2 -right-2 scale-[-1] opacity-90 pointer-events-none" />
+
+            <h2 className="relative font-serif-jawa text-3xl sm:text-4xl font-semibold tracking-[0.12em] uppercase text-[#8B1C29]">
+              Wedding Gift
             </h2>
-            <p className="text-sm text-[#B8A898] mt-2 leading-relaxed">
-              Doa restu Anda merupakan karunia yang sangat berarti bagi kami. Apabila Anda ingin mengirimkan tanda kasih, dapat melalui rekening atau alamat berikut disertai konfirmasi pengiriman:
+            <p className="relative text-sm text-[#5C232C] mt-4 leading-relaxed max-w-md mx-auto">
+              Doa restu Anda merupakan karunia yang sangat berarti bagi kami. Namun jika memberi adalah ungkapan tanda kasih, Anda dapat memberi kado secara cashless.
             </p>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left Column: Bank Accounts & Physical Address */}
-            <div className="lg:col-span-6 space-y-4">
-              {INITIAL_BANK_ACCOUNTS.map((bank) => (
-                <div
-                  key={bank.id}
-                  className="bg-[#15100C] border border-[#D4AF37]/25 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.18em] text-[#D4AF37] font-medium">
-                      {bank.namaBank}
-                    </p>
-                    <p className="font-mono-tabular text-2xl font-semibold text-[#F5EFE6] mt-1 tracking-wider">
-                      {bank.nomorRekening}
-                    </p>
-                    <p className="text-xs text-[#F3E5AB] mt-1">a.n. {bank.atasNama}</p>
-                    <p className="text-xs text-[#B8A898]">{bank.cabangAtauKeterangan}</p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleCopyAccount(bank.id, bank.nomorRekening)}
-                    className="px-4 py-2.5 rounded-xl border border-[#D4AF37]/45 text-[#F3E5AB] hover:bg-[#D4AF37]/15 text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer"
-                  >
-                    {copiedBankId === bank.id ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[#D4AF37]" />
-                        <span>Tersalin</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5 text-[#D4AF37]" />
-                        <span>Salin Rekening</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              ))}
-
-              {/* Physical Gift Address Card */}
-              <div className="bg-[#15100C] border border-[#D4AF37]/25 rounded-2xl p-6">
-                <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-[#D4AF37] font-medium">
-                  <Gift className="w-4 h-4" />
-                  <span>Alamat Pengiriman Kado Fisik</span>
-                </div>
-                <p className="text-sm text-[#F5EFE6] font-medium mt-2">
-                  Kediaman Ulfa Azizah &amp; Dimas
-                </p>
-                <p className="text-xs text-[#B8A898] mt-1 leading-relaxed">
-                  {config.alamatKirimKado}
-                </p>
-              </div>
-            </div>
-
-            {/* Right Column: Wedding Gift Confirmation Form */}
-            <div className="lg:col-span-6 bg-[#15100C] border border-[#D4AF37]/25 rounded-2xl p-6 sm:p-8">
-              <div className="flex items-center gap-2 text-[#D4AF37] text-xs uppercase tracking-[0.18em] font-medium mb-1">
-                <Sparkles className="w-4 h-4" />
-                <span>Konfirmasi Pengiriman</span>
-              </div>
-              <h3 className="font-serif-jawa text-2xl font-semibold text-[#F5EFE6] mb-2">
-                Formulir Konfirmasi Wedding Gift
-              </h3>
-              <p className="text-xs text-[#B8A898] mb-6 leading-relaxed">
-                Mohon konfirmasikan transfer atau pengiriman kado Anda melalui formulir di bawah ini:
-              </p>
-
-              <form onSubmit={handleGiftSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">
-                    Nama Pengirim
-                  </label>
-                  <input
-                    type="text"
-                    value={giftSender}
-                    onChange={(e) => setGiftSender(e.target.value)}
-                    required
-                    className="w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm focus:outline-none focus:border-[#D4AF37]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">
-                    Rekening Tujuan / Pengiriman Kado
-                  </label>
-                  <select
-                    value={giftMethod}
-                    onChange={(e) => setGiftMethod(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm focus:outline-none focus:border-[#D4AF37]"
-                  >
-                    {INITIAL_BANK_ACCOUNTS.map((b) => (
-                      <option
-                        key={b.id}
-                        value={`${b.namaBank} - ${b.nomorRekening} (${b.atasNama})`}
-                      >
-                        {b.namaBank} — {b.nomorRekening} (a.n. {b.atasNama})
-                      </option>
-                    ))}
-                    <option value="Pengiriman Kado Fisik">
-                      Pengiriman Kado Fisik ke Alamat Rumah
-                    </option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">
-                    Nominal Transfer / Jenis Kado
-                  </label>
-                  <input
-                    type="text"
-                    value={giftAmount}
-                    onChange={(e) => setGiftAmount(e.target.value)}
-                    placeholder="Contoh: Rp 500.000 atau Bedcover"
-                    required
-                    className="w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm focus:outline-none focus:border-[#D4AF37]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">
-                    Pesan / Catatan Konfirmasi
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={giftMessage}
-                    onChange={(e) => setGiftMessage(e.target.value)}
-                    placeholder="Tuliskan pesan singkat..."
-                    className="w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm focus:outline-none focus:border-[#D4AF37]"
-                  />
-                </div>
-
-                {giftSubmittedMsg && (
-                  <div className="p-3.5 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[#F3E5AB] text-xs flex items-center gap-2">
-                    <Check className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                    <span>{giftSubmittedMsg}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  className="w-full py-3.5 px-6 rounded-xl bg-[#D4AF37] hover:bg-[#e2be46] text-[#0D0A08] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <Gift className="w-4 h-4" />
-                  <span>Kirim Konfirmasi Wedding Gift</span>
-                </button>
-              </form>
-            </div>
+            <button
+              type="button"
+              onClick={() => setIsGiftModalOpen(true)}
+              className="relative mt-6 inline-flex items-center gap-2 px-7 py-3 rounded-full bg-gradient-to-r from-[#8C6D1F] via-[#D4AF37] to-[#8C6D1F] text-[#26080E] font-semibold text-sm shadow-[0_10px_25px_rgba(140,109,31,0.45)] hover:brightness-110 transition cursor-pointer"
+            >
+              <Gift className="w-4 h-4" />
+              <span>Wedding Gift</span>
+            </button>
           </div>
         </section>
 
-        {/* 6. GUESTBOOK WISHES / DOA & UCAPAN TAMU (DENGAN BACKGROUND BERBAYANG ID: 1Qipk7crILX40rblYqBwZvCJS-jJgKzcF) */}
+        {/* ============================ 8. UCAPAN & DOA ============================ */}
         <section
           id="ucapan"
           className="relative py-16 px-5 sm:px-10 mt-6 rounded-3xl overflow-hidden border border-[#D4AF37]/30 shadow-[0_20px_60px_rgba(12,2,4,0.65)]"
         >
-          {/* Background Gambar Berbayang (Overlay) untuk Section Doa & Ucapan Tamu */}
           <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
-            <img
-              src="/images/bg_ucapan_drive.jpg"
-              onError={(e) => {
-                const target = e.currentTarget;
-                const fallback = getDriveThumbnailUrl(DRIVE_PHOTO_IDS.bgUcapan, 'w1000');
-                if (target.src !== fallback) {
-                  target.src = fallback;
-                }
-              }}
+            <SmartImage
+              photo={INITIAL_GALLERY_PHOTOS[1].photo}
+              driveSize="w1000"
               alt=""
-              referrerPolicy="no-referrer"
+              loading="lazy"
               decoding="async"
-              className="w-full h-full object-cover object-[50%_35%] opacity-65 scale-105"
+              className="w-full h-full object-cover object-[50%_35%] opacity-55 scale-105"
             />
-            {/* Lapisan Overlay Berbayang Maroon & Vignette Halus (Lebih Terang agar Foto Jelas Terlihat) */}
-            <div className="absolute inset-0 bg-gradient-to-b from-[#26080E]/65 via-[#26080E]/35 to-[#26080E]/70" />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#26080E]/70 via-[#26080E]/45 to-[#26080E]/75" />
             <div className="absolute inset-0 bg-gradient-to-r from-[#26080E]/55 via-transparent to-[#26080E]/55" />
           </div>
 
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-            {/* Left Column: Write Wish Form */}
-            <div className="lg:col-span-5 bg-[#15100C] border border-[#D4AF37]/25 rounded-2xl p-6 sm:p-8">
-              <p className="text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">
-                Buku Tamu &amp; Doa
-              </p>
-              <h2 className="font-serif-jawa text-3xl font-semibold text-[#F5EFE6] mt-1">
-                Ucapan Selamat &amp; Doa Restu
-              </h2>
+            <div className="lg:col-span-5 bg-[#15100C]/95 border border-[#D4AF37]/25 rounded-2xl p-6 sm:p-8">
+              <p className="text-xs uppercase tracking-[0.22em] text-[#D4AF37] font-medium">Buku Tamu &amp; Doa</p>
+              <h2 className="font-serif-jawa text-3xl font-semibold text-[#F5EFE6] mt-1">Ucapan Selamat &amp; Doa Restu</h2>
               <p className="text-xs text-[#B8A898] mt-2 leading-relaxed">
-                Berikan ucapan selamat dan doa terbaik Anda untuk pernikahan Ulfa &amp; Dimas:
+                Berikan ucapan selamat dan doa terbaik Anda untuk pernikahan {config.namaPanggilanWanita} &amp;{' '}
+                {config.namaPanggilanPria}:
               </p>
 
               <form onSubmit={handleWishSubmit} className="mt-6 space-y-4">
                 <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">
-                    Nama Pengirim
-                  </label>
+                  <label className="block text-xs text-[#B8A898] mb-1.5">Nama Pengirim</label>
                   <input
                     type="text"
                     value={wishSender}
                     onChange={(e) => setWishSender(e.target.value)}
                     required
-                    className="w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm focus:outline-none focus:border-[#D4AF37]"
+                    className={inputClass}
                   />
                 </div>
-
                 <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">
-                    Konfirmasi Kehadiran
-                  </label>
+                  <label className="block text-xs text-[#B8A898] mb-1.5">Konfirmasi Kehadiran</label>
                   <select
                     value={wishStatus}
-                    onChange={(e) =>
-                      setWishStatus(e.target.value as 'Hadir' | 'Berhalangan')
-                    }
-                    className="w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm focus:outline-none focus:border-[#D4AF37]"
+                    onChange={(e) => setWishStatus(e.target.value as 'Hadir' | 'Berhalangan')}
+                    className={inputClass}
                   >
                     <option value="Hadir">Hadir</option>
                     <option value="Berhalangan">Berhalangan Hadir</option>
                   </select>
                 </div>
-
                 <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">
-                    Ucapan &amp; Doa Restu
-                  </label>
+                  <label className="block text-xs text-[#B8A898] mb-1.5">Ucapan &amp; Doa Restu</label>
                   <textarea
                     rows={4}
                     value={wishContent}
                     onChange={(e) => setWishContent(e.target.value)}
-                    placeholder="Selamat menempuh hidup baru Ulfa & Dimas..."
+                    placeholder="Selamat menempuh hidup baru Ulfa & Adimas..."
                     required
-                    className="w-full px-4 py-3 rounded-xl bg-[#0D0A08] border border-[#D4AF37]/35 text-[#F5EFE6] text-sm focus:outline-none focus:border-[#D4AF37]"
+                    className={inputClass}
                   />
                 </div>
 
@@ -1431,39 +1050,29 @@ export default function App() {
                   </div>
                 )}
 
-                <button
-                  type="submit"
-                  className="w-full py-3.5 px-6 rounded-xl bg-[#D4AF37] hover:bg-[#e2be46] text-[#0D0A08] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
+                <button type="submit" className={goldButtonClass}>
                   <Heart className="w-4 h-4" />
                   <span>Kirim Ucapan Selamat</span>
                 </button>
               </form>
             </div>
 
-            {/* Right Column: Wishes Feed */}
             <div className="lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
                 <div>
                   <h3 className="font-serif-jawa text-2xl sm:text-3xl font-semibold text-[#F5EFE6]">
                     Doa &amp; Ucapan Tamu ({filteredWishes.length})
                   </h3>
-                  <p className="text-xs text-[#B8A898]">
-                    Ucapan selamat dari keluarga, sahabat, dan rekan
-                  </p>
+                  <p className="text-xs text-[#B8A898]">Ucapan selamat dari keluarga, sahabat, dan rekan</p>
                 </div>
-
-                {/* Interactive Filter Buttons */}
                 <div className="flex items-center gap-1 p-1 bg-[#15100C] border border-[#D4AF37]/20 rounded-lg">
                   {(['all', 'Hadir', 'Berhalangan'] as const).map((f) => (
                     <button
                       key={f}
                       type="button"
                       onClick={() => setWishFilter(f)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        wishFilter === f
-                          ? 'bg-[#D4AF37] text-[#0D0A08] font-semibold'
-                          : 'text-[#B8A898] hover:text-[#F5EFE6]'
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        wishFilter === f ? 'bg-[#D4AF37] text-[#0D0A08] font-semibold' : 'text-[#B8A898] hover:text-[#F5EFE6]'
                       }`}
                     >
                       {f === 'all' ? 'Semua' : f}
@@ -1472,124 +1081,258 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-4 max-h-[560px] overflow-y-auto pr-1">
+                {filteredWishes.length === 0 && (
+                  <p className="text-sm text-[#E8D5C4]">Belum ada ucapan. Jadilah yang pertama memberi doa restu.</p>
+                )}
                 {filteredWishes.map((w) => (
-                  <article
-                    key={w.id}
-                    className="bg-[#15100C] border border-[#D4AF37]/20 rounded-2xl p-6"
-                  >
+                  <article key={w.id} className="bg-[#15100C]/95 border border-[#D4AF37]/20 rounded-2xl p-6">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#B8A898]">
-                      <strong className="text-[#F5EFE6] font-semibold text-sm">
-                        {w.namaPengirim}
-                      </strong>
+                      <strong className="text-[#F5EFE6] font-semibold text-sm">{w.namaPengirim}</strong>
                       <span aria-hidden="true">·</span>
                       <span className="text-[#D4AF37]">{w.statusKehadiran}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono-tabular">{w.timestamp}</span>
+                      <span>{w.timestamp}</span>
                     </div>
-
-                    <p className="mt-3 text-sm text-[#F5EFE6]/90 leading-relaxed">
-                      &ldquo;{w.isiUcapan}&rdquo;
-                    </p>
+                    <p className="mt-3 text-sm text-[#F5EFE6]/90 leading-relaxed">&ldquo;{w.isiUcapan}&rdquo;</p>
                   </article>
                 ))}
               </div>
             </div>
           </div>
         </section>
+
+        {/* ============================ 9. TERIMA KASIH ============================ */}
+        <section id="terima-kasih" className="py-20 text-center">
+          <div className="relative mx-auto w-64 h-80 sm:w-72 sm:h-[360px]">
+            <SakuraFloralCluster className="w-24 h-24 absolute -top-6 -left-8 z-20 pointer-events-none" />
+            <SakuraFloralCluster className="w-24 h-24 absolute -top-6 -right-8 z-20 scale-x-[-1] pointer-events-none" />
+            <SakuraFloralCluster className="w-20 h-20 absolute -bottom-4 -left-6 z-20 scale-y-[-1] pointer-events-none" />
+            <SakuraFloralCluster className="w-20 h-20 absolute -bottom-4 -right-6 z-20 scale-[-1] pointer-events-none" />
+            <div className="w-full h-full rounded-[50%] p-2 bg-gradient-to-b from-[#F3E5AB] via-[#D4AF37] to-[#8C6D1F] shadow-[0_22px_60px_rgba(12,2,4,0.8)]">
+              <div className="w-full h-full rounded-[50%] p-1.5 bg-[#FAF3E8]">
+                <div className="w-full h-full rounded-[50%] overflow-hidden border-2 border-[#D4AF37] bg-[#26080E]">
+                  <SmartImage
+                    photo={PHOTOS.terimaKasih}
+                    driveSize="w800"
+                    alt="Ulfa & Adimas"
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover object-[50%_35%]"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <h2 className="font-serif-jawa italic text-5xl sm:text-6xl font-semibold text-[#F3E5AB] mt-10">
+            Terima Kasih
+          </h2>
+          <p className="text-sm sm:text-base text-[#E8D5C4] mt-5 leading-relaxed max-w-md mx-auto">
+            Merupakan suatu kebahagiaan dan kehormatan bagi kami, apabila Bapak/Ibu/Saudara/i, berkenan hadir dan memberikan do&apos;a restu kepada kami.
+          </p>
+          <p className="text-xs uppercase tracking-[0.2em] text-[#D4AF37] mt-6">
+            Wassalamu&apos;alaikum Warahmatullahi Wabarakatuh
+          </p>
+          <p className="font-serif-jawa text-3xl sm:text-4xl font-semibold text-[#FAF3E8] mt-6 tracking-[0.08em] uppercase">
+            {config.namaPanggilanWanita} &amp; {config.namaPanggilanPria}
+          </p>
+        </section>
       </main>
 
-      {/* FULLSCREEN LIGHTBOX MODAL FOR GALLERY */}
-      {activeLightboxPhoto && lightboxIndex !== null && (
+      {/* ============================ POPUP WEDDING GIFT ============================ */}
+      {isGiftModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-8"
+          className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm overflow-y-auto px-4 py-8"
           role="dialog"
           aria-modal="true"
+          aria-label="Wedding Gift"
+          onClick={() => setIsGiftModalOpen(false)}
         >
-          <div className="max-w-4xl w-full bg-[#15100C] border border-[#D4AF37]/35 rounded-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[#D4AF37]/20">
-              <div className="flex items-center gap-2 text-xs text-[#B8A898]">
-                <span className="text-[#D4AF37] uppercase tracking-wider font-medium">
-                  {activeLightboxPhoto.category}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{activeLightboxPhoto.subtitle}</span>
+          <div
+            className="relative max-w-md mx-auto bg-[#FAF3E8] text-[#2B0910] border-2 border-[#D4AF37] rounded-3xl p-5 sm:p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setIsGiftModalOpen(false)}
+              className="absolute top-3 right-3 w-9 h-9 rounded-full bg-[#26080E] text-[#FAF3E8] flex items-center justify-center cursor-pointer"
+              aria-label="Tutup"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="font-serif-jawa text-3xl font-semibold tracking-[0.12em] uppercase text-[#8B1C29] text-center mt-2">
+              Wedding Gift
+            </h3>
+            <p className="text-xs text-[#5C232C] text-center mt-2 mb-5 leading-relaxed px-4">
+              Silakan kirim tanda kasih melalui nomor rekening atau alamat pengiriman berikut:
+            </p>
+
+            <div className="space-y-4">
+              {INITIAL_BANK_ACCOUNTS.map((bank) => (
+                <div
+                  key={bank.id}
+                  className="relative overflow-hidden rounded-2xl p-5 aspect-[1.7/1] flex flex-col justify-between bg-gradient-to-br from-[#F4F4F4] via-[#D9DCE0] to-[#B9BEC5] border border-white shadow-[0_10px_25px_rgba(0,0,0,0.25)]"
+                >
+                  <div
+                    className="absolute inset-0 opacity-30 bg-[radial-gradient(circle_at_80%_120%,#ffffff_0%,transparent_55%)] pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <div className="relative flex items-start justify-between">
+                    <div
+                      className="w-11 h-8 rounded-md bg-gradient-to-br from-[#F3E5AB] via-[#D4AF37] to-[#8C6D1F] border border-[#8C6D1F]/50"
+                      aria-hidden="true"
+                    />
+                    <span className="text-base font-bold text-[#003D79] tracking-wide">{bank.namaBank}</span>
+                  </div>
+                  <div className="relative">
+                    <p className="font-mono-code text-xl sm:text-2xl font-semibold tracking-[0.12em] text-[#1F2937]">
+                      {bank.nomorRekening}
+                    </p>
+                    <div className="flex items-end justify-between mt-1 gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-[#1F2937]">{bank.atasNama}</p>
+                        <p className="text-[11px] text-[#4B5563]">{bank.cabangAtauKeterangan}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(bank.id, bank.nomorRekening)}
+                        className="px-3 py-1.5 rounded-lg bg-[#4B5563] text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer shrink-0"
+                      >
+                        {copiedId === bank.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedId === bank.id ? 'Tersalin' : 'Salin'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              <div className="rounded-2xl p-5 bg-gradient-to-br from-[#F4F4F4] via-[#E5E7EB] to-[#C9CDD3] border border-white shadow-[0_10px_25px_rgba(0,0,0,0.2)]">
+                <p className="font-serif-jawa text-2xl font-semibold text-center text-[#2B0910]">Kirim Kado</p>
+                <p className="text-sm font-bold text-[#1F2937] mt-3">Nama penerima: {config.penerimaKado}</p>
+                <p className="text-xs text-[#374151] mt-1 leading-relaxed">Alamat: {config.alamatKirimKado}</p>
+                <div className="flex justify-end mt-3">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('alamat', `${config.penerimaKado} — ${config.alamatKirimKado}`)}
+                    className="px-3 py-1.5 rounded-lg bg-[#4B5563] text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedId === 'alamat' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedId === 'alamat' ? 'Tersalin' : 'Salin'}</span>
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setLightboxIndex(null)}
-                className="p-1.5 rounded-lg text-[#B8A898] hover:text-[#F5EFE6] border border-[#D4AF37]/25 cursor-pointer"
-                aria-label="Tutup pratinjau foto"
+
+              <form
+                onSubmit={handleGiftSubmit}
+                className="rounded-2xl p-5 bg-[#EFE7DA] border border-[#D4AF37]/50 space-y-4"
               >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+                <div className="text-center">
+                  <p className="font-serif-jawa text-2xl font-semibold text-[#2B0910]">Konfirmasi Pengiriman</p>
+                  <p className="text-xs text-[#5C232C] mt-1">
+                    Silakan melakukan konfirmasi pada kolom di bawah untuk mempermudah pendataan:
+                  </p>
+                </div>
 
-            <div className="relative bg-black max-h-[65vh] flex items-center justify-center overflow-hidden">
-              <img
-                src={activeLightboxPhoto.imageUrl.replace('&sz=w600', '&sz=w1200')}
-                alt={activeLightboxPhoto.title}
-                referrerPolicy="no-referrer"
-                decoding="async"
-                className="max-h-[65vh] w-auto object-contain"
-              />
-            </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#2B0910] mb-1">Nama</label>
+                  <input
+                    type="text"
+                    value={giftSender}
+                    onChange={(e) => setGiftSender(e.target.value)}
+                    placeholder="Nama pengirim"
+                    required
+                    className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#8B1C29]/30 text-sm text-[#2B0910] focus:outline-none focus:border-[#8B1C29]"
+                  />
+                </div>
 
-            <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h3 className="font-serif-jawa text-2xl font-semibold text-[#F5EFE6]">
-                  {activeLightboxPhoto.title}
-                </h3>
-                <p className="text-xs text-[#B8A898] mt-1 max-w-2xl leading-relaxed">
-                  {activeLightboxPhoto.story}
-                </p>
-              </div>
+                <fieldset>
+                  <legend className="block text-xs font-semibold text-[#2B0910] mb-1">Jenis Hadiah</legend>
+                  <div className="space-y-1">
+                    {(['Transfer uang', 'Kirim kado'] as const).map((t) => (
+                      <label key={t} className="flex items-center gap-2 text-sm text-[#2B0910] cursor-pointer">
+                        <input
+                          type="radio"
+                          name="gift-type"
+                          checked={giftType === t}
+                          onChange={() => {
+                            setGiftType(t);
+                            setGiftTarget(t === 'Kirim kado' ? giftTargets[giftTargets.length - 1] : giftTargets[0]);
+                          }}
+                          className="accent-[#8B1C29]"
+                        />
+                        {t}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
 
-              <div className="flex items-center gap-2 shrink-0">
+                <fieldset>
+                  <legend className="block text-xs font-semibold text-[#2B0910] mb-1">Tujuan Pengiriman</legend>
+                  <div className="space-y-1">
+                    {giftTargets.map((t) => (
+                      <label key={t} className="flex items-center gap-2 text-sm text-[#2B0910] cursor-pointer">
+                        <input
+                          type="radio"
+                          name="gift-target"
+                          checked={giftTarget === t}
+                          onChange={() => setGiftTarget(t)}
+                          className="accent-[#8B1C29]"
+                        />
+                        {t}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#2B0910] mb-1">
+                    {giftType === 'Transfer uang' ? 'Nominal (jika transfer)' : 'Jenis kado (opsional)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={giftAmount}
+                    onChange={(e) => setGiftAmount(e.target.value)}
+                    placeholder={giftType === 'Transfer uang' ? 'Misal: 500.000' : 'Misal: Bedcover'}
+                    required={giftType === 'Transfer uang'}
+                    className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#8B1C29]/30 text-sm text-[#2B0910] focus:outline-none focus:border-[#8B1C29]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#2B0910] mb-1">Pesan (opsional)</label>
+                  <textarea
+                    rows={2}
+                    value={giftMessage}
+                    onChange={(e) => setGiftMessage(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-lg bg-white border border-[#8B1C29]/30 text-sm text-[#2B0910] focus:outline-none focus:border-[#8B1C29]"
+                  />
+                </div>
+
+                {giftSubmittedMsg && (
+                  <div className="p-3 rounded-lg bg-[#8B1C29]/10 border border-[#8B1C29]/30 text-[#2B0910] text-xs flex items-center gap-2">
+                    <Check className="w-4 h-4 text-[#8B1C29] shrink-0" />
+                    <span>{giftSubmittedMsg}</span>
+                  </div>
+                )}
+
                 <button
-                  type="button"
-                  onClick={() =>
-                    setLightboxIndex(
-                      (lightboxIndex - 1 + INITIAL_GALLERY_PHOTOS.length) %
-                        INITIAL_GALLERY_PHOTOS.length
-                    )
-                  }
-                  className="px-3 py-2 rounded-lg border border-[#D4AF37]/30 text-xs text-[#F3E5AB] hover:bg-[#D4AF37]/15 flex items-center gap-1 cursor-pointer"
+                  type="submit"
+                  className="w-full py-3 rounded-lg bg-[#1A0408] text-[#FAF3E8] font-semibold text-sm cursor-pointer hover:bg-[#2B0910] transition-colors"
                 >
-                  <ChevronLeft className="w-4 h-4" />
-                  <span>Sebelumnya</span>
+                  Konfirmasi
                 </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setLightboxIndex((lightboxIndex + 1) % INITIAL_GALLERY_PHOTOS.length)
-                  }
-                  className="px-3 py-2 rounded-lg border border-[#D4AF37]/30 text-xs text-[#F3E5AB] hover:bg-[#D4AF37]/15 flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Berikutnya</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+              </form>
             </div>
           </div>
         </div>
       )}
 
-      {/* QUIET FOOTER */}
       <footer className="border-t border-[#D4AF37]/25 bg-[#1D060A] py-8 px-4 sm:px-8 text-center text-xs text-[#E8D5C4]">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>
-            The Wedding of {config.namaPanggilanWanita} &amp; {config.namaPanggilanPria} ·{' '}
-            {config.tanggalTeksMasehi}
-          </p>
-          <button
-            type="button"
-            onClick={() => setGateState('locked')}
-            className="hover:text-[#F3E5AB] transition-colors cursor-pointer"
-          >
-            Kembali ke Sampul Undangan
-          </button>
-        </div>
+        <p>
+          The Wedding of {config.namaPanggilanWanita} &amp; {config.namaPanggilanPria} · {config.tanggalTeksMasehi}
+        </p>
       </footer>
     </div>
   );

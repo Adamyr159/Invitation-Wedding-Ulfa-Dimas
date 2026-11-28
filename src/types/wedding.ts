@@ -2,7 +2,7 @@ export interface GuestEntry {
   pin: string;
   namaTamu: string;
   gelarAtauInstansi: string;
-  kategori: 'Keluarga Keraton' | 'VIP / Kehormatan' | 'Sahabat & Kolega' | 'Keluarga Besar';
+  kategori: string;
   kuotaMaksimal: number;
   statusBuka: 'Sudah Membuka' | 'Belum Membuka';
   waktuBukaTerakhir?: string;
@@ -15,7 +15,7 @@ export interface RsvpEntry {
   namaTamu: string;
   statusKehadiran: 'Hadir' | 'Berhalangan';
   jumlahHadir: number;
-  sesiAcara: 'Akad, Panggih & Pahargyan Agung' | 'Pahargyan Agung (Resepsi)' | 'Akad & Panggih Saja';
+  sesiAcara: string;
   catatan: string;
 }
 
@@ -47,33 +47,46 @@ export interface BankAccountInfo {
   cabangAtauKeterangan: string;
 }
 
+/** Satu foto: file lokal di /public/images (utama) + ID Google Drive (cadangan jika file lokal belum ada). */
+export interface PhotoSource {
+  local: string;
+  driveId: string;
+}
+
 export interface GalleryPhoto {
   id: string;
   title: string;
-  subtitle: string;
-  category: string;
-  imageUrl: string;
-  aspectClass: 'wide' | 'tall' | 'standard';
-  story: string;
+  photo: PhotoSource;
+}
+
+export interface WeddingEvent {
+  id: string;
+  judul: string;
+  tanggal: string;
+  waktu: string;
+  tempat: string;
+  alamat: string;
+  googleMapsUrl: string;
 }
 
 export interface WeddingConfig {
   namaPanggilanWanita: string;
   namaLengkapWanita: string;
   putriDariWanita: string;
+  instagramWanita: string;
+  instagramHandleWanita: string;
   namaPanggilanPria: string;
   namaLengkapPria: string;
   putraDariPria: string;
+  instagramPria: string;
+  instagramHandlePria: string;
+  /** Nama lengkap pasangan tanpa gelar, untuk keterangan foto hero */
+  namaPasangan: string;
   tanggalAcaraISO: string;
-  tanggalTeksJawa: string;
   tanggalTeksMasehi: string;
-  waktuAkad: string;
-  waktuPanggih: string;
-  waktuResepsi: string;
-  namaTempat: string;
-  alamatTempat: string;
-  googleMapsUrl: string;
+  acara: WeddingEvent[];
+  penerimaKado: string;
   alamatKirimKado: string;
-  kutipanJawa: string;
-  artiKutipanJawa: string;
+  kutipanAyat: string;
+  sumberKutipan: string;
 }

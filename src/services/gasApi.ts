@@ -44,9 +44,7 @@ async function postToGasApi<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 function normalizeCategory(rawCategory?: string): GuestEntry['kategori'] {
-  if (rawCategory === 'Keluarga Besar') return 'Keluarga Besar';
-  if (rawCategory === 'Sahabat & Kolega') return 'Sahabat & Kolega';
-  return 'VIP / Kehormatan';
+  return (rawCategory || '').trim() || 'Tamu Undangan';
 }
 
 function mapRawWishes(
