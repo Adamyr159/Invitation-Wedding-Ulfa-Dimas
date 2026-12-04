@@ -1,11 +1,11 @@
-// Ganti lagu? Simpan file dengan NAMA BARU (mis. -v3) karena /audio di-cache browser 1 tahun (vercel.json).
+// Ganti lagu? Simpan file dengan NAMA BARU (mis. -v4) karena /audio di-cache browser 1 tahun (vercel.json).
 // Lagu latar undangan Ulfa & Adimas (pilihan revisi: "audio 2")
 // Diputar otomatis & berulang begitu PIN berhasil dibuka.
 
-export const WEDDING_SONG_LOCAL_URL = '/audio/lagu-undangan-v2.mp3';
+export const WEDDING_SONG_LOCAL_URL = '/audio/lagu-undangan-v3.mp3';
 
 export const WEDDING_SONG_VERCEL_URL =
-  'https://invitation-wedding-ulfa-dimas.vercel.app/audio/lagu-undangan-v2.mp3';
+  'https://invitation-wedding-ulfa-dimas.vercel.app/audio/lagu-undangan-v3.mp3';
 
 const AUDIO_SOURCES = [WEDDING_SONG_LOCAL_URL, WEDDING_SONG_VERCEL_URL];
 
