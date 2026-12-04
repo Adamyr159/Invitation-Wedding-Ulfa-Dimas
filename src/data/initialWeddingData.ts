@@ -46,7 +46,7 @@ export const INITIAL_WEDDING_CONFIG: WeddingConfig = {
       id: 'resepsi',
       judul: 'Resepsi',
       tanggal: 'Sabtu, 12 Desember 2026',
-      waktu: '11.00 WIB – 18.00 WIB',
+      waktu: '12.00 WIB – 18.00 WIB',
       tempat: "Masjid Jami' Al-Mubarok",
       alamat: 'Jl. Raya Lenteng Agung Gg. Masjid, Jakarta Selatan',
       googleMapsUrl: MAPS_MASJID_AL_MUBAROK,

@@ -51,7 +51,7 @@ const PLACEHOLDER_GUEST: GuestEntry = {
 
 const RSVP_SESSIONS = [
   { value: 'Akad Nikah & Resepsi', label: 'Akad Nikah & Resepsi (Sabtu, 12 Des)' },
-  { value: 'Resepsi Saja', label: 'Resepsi Saja (Sabtu, 12 Des · 11.00 WIB – 18.00 WIB)' },
+  { value: 'Resepsi Saja', label: 'Resepsi Saja (Sabtu, 12 Des · 12.00 WIB – 18.00 WIB)' },
   { value: 'Akad Nikah Saja', label: 'Akad Nikah Saja (Sabtu, 12 Des · 09.00 WIB – Selesai)' },
   { value: 'Unduh Mantu', label: 'Unduh Mantu (Sabtu, 19 Des · 09.00 WIB – 18.00 WIB)' },
   { value: 'Semua Acara', label: 'Semua Acara (Akad, Resepsi & Unduh Mantu)' },
