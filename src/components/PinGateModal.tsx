@@ -1,11 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import {
-  Lock,
-  ArrowRight,
-  KeyRound,
-  MailOpen,
-  ArrowLeft,
-} from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { MailOpen } from 'lucide-react';
 import { GuestEntry, WeddingConfig, WishEntry } from '../types/wedding';
 import { GununganCrest } from './JavaneseOrnaments';
 import { weddingMusic } from '../utils/weddingMusicPlayer';
@@ -297,74 +291,83 @@ const RoyalGateDoors: React.FC<{ isOpening: boolean }> = ({ isOpening }) => (
 );
 
 
+/**
+ * Membaca identitas tamu dari link pribadi:
+ * - ?pin=KODE  -> nama & kuota diambil dari sheet "Tamu" (link yang ada di kolom "Link Undangan")
+ * - ?to=Nama   -> nama ditulis langsung di link (untuk tamu di luar daftar), contoh ?to=Budi%20%26%20Partner
+ * Tanpa keduanya -> sapaan umum "Bapak/Ibu/Saudara/i".
+ */
+function readGuestParams(): { pin: string; toName: string } {
+  if (typeof window === 'undefined') return { pin: '', toName: '' };
+  const params = new URLSearchParams(window.location.search);
+  const pin = (params.get('pin') || params.get('kode') || '').trim().toUpperCase();
+  const toName = (params.get('to') || params.get('nama') || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return { pin, toName };
+}
+
+export function makeGenericGuest(nama?: string): GuestEntry {
+  return {
+    pin: '-',
+    namaTamu: nama && nama.trim() ? nama.trim() : 'Tamu Undangan',
+    gelarAtauInstansi: '',
+    kategori: 'Tamu Undangan',
+    kuotaMaksimal: 2,
+    statusBuka: 'Sudah Membuka',
+  };
+}
+
+type VerifyResult = Awaited<ReturnType<typeof verifyPinWithSpreadsheet>>;
+
 export const PinGateModal: React.FC<PinGateModalProps> = ({
   config,
   guests,
   isOpeningGate,
   onStartGateOpen,
 }) => {
-  const [isPinBoxVisible, setIsPinBoxVisible] = useState<boolean>(false);
-  const [pinInput, setPinInput] = useState<string>('');
-  const [errorMsg, setErrorMsg] = useState<string>('');
-  const [isVerifyingPin, setIsVerifyingPin] = useState<boolean>(false);
-
-  // Jika tamu membuka link pribadi (?pin=XXXX), nama tamu langsung ditampilkan di cover
+  const [{ pin: urlPin, toName }] = useState(readGuestParams);
   const [urlGuest, setUrlGuest] = useState<GuestEntry | null>(null);
   const [urlWishes, setUrlWishes] = useState<WishEntry[] | undefined>(undefined);
+  const [isLoadingGuest, setIsLoadingGuest] = useState<boolean>(false);
+  const [isOpening, setIsOpening] = useState<boolean>(false);
+  const lookupRef = useRef<Promise<VerifyResult> | null>(null);
 
+  // Link pribadi (?pin=KODE): nama tamu langsung dicari & ditampilkan di cover, tanpa mengetik PIN
   useEffect(() => {
     if (isOpeningGate) return;
     weddingMusic.preload();
-    const params = new URLSearchParams(window.location.search);
-    const urlPin = (params.get('pin') || '').trim().toUpperCase();
     if (!urlPin) return;
-    setPinInput(urlPin);
-    setIsVerifyingPin(true);
-    verifyPinWithSpreadsheet(urlPin, guests).then((res) => {
-      setIsVerifyingPin(false);
+    setIsLoadingGuest(true);
+    lookupRef.current = verifyPinWithSpreadsheet(urlPin, guests).then((res) => {
+      setIsLoadingGuest(false);
       if (res.success && res.guest) {
         setUrlGuest(res.guest);
         setUrlWishes(res.wishes);
       }
+      return res;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Tombol "Buka Undangan": link pribadi -> langsung buka gerbang, selain itu -> tampilkan kotak PIN
-  const handleOpenCoverClick = () => {
+  const displayName = urlGuest ? urlGuest.namaTamu : toName;
+
+  // Tombol "Buka Undangan": langsung membuka gerbang (tanpa PIN)
+  const handleOpenCoverClick = async () => {
+    if (isOpening) return;
+    setIsOpening(true);
+    // Musik dimulai di klik ini juga agar tidak diblokir browser HP
     weddingMusic.primeOnUserGesture();
-    if (urlGuest) {
-      onStartGateOpen(urlGuest, urlWishes);
-      return;
+    weddingMusic.start();
+
+    let guest = urlGuest;
+    let wishes = urlWishes;
+    if (!guest && lookupRef.current) {
+      const res = await lookupRef.current;
+      if (res.success && res.guest) {
+        guest = res.guest;
+        wishes = res.wishes;
+      }
     }
-    setIsPinBoxVisible(true);
-  };
-
-  // Verifikasi PIN ke Google Sheets via Apps Script lalu buka Pintu Gerbang Agung 3D
-  const handleVerifyPin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isOpeningGate || isVerifyingPin) return;
-
-    const cleanPin = pinInput.trim().toUpperCase();
-    if (!cleanPin) {
-      setErrorMsg('Silakan masukkan kode PIN undangan Anda terlebih dahulu.');
-      return;
-    }
-
-    setErrorMsg('');
-    setIsVerifyingPin(true);
-    const res = await verifyPinWithSpreadsheet(cleanPin, guests);
-    setIsVerifyingPin(false);
-
-    if (!res.success || !res.guest) {
-      setErrorMsg(
-        res.message ||
-          'Kode PIN tidak terdaftar. Silakan periksa kembali PIN pada undangan Anda.'
-      );
-      return;
-    }
-
-    onStartGateOpen(res.guest, res.wishes);
+    onStartGateOpen(guest || makeGenericGuest(toName), wishes);
   };
 
   // Saat gerbang membuka: hanya daun pintu 3D yang tampil di atas halaman utama
@@ -383,7 +386,7 @@ export const PinGateModal: React.FC<PinGateModalProps> = ({
         <SmartImage
           photo={PHOTOS.cover}
           driveSize="w1600"
-          alt={`Ulfa Azizah & Adimas Nopiyanto`}
+          alt="Ulfa Azizah & Adimas Nopiyanto"
           decoding="async"
           fetchPriority="high"
           className="w-full h-full object-cover object-[50%_62%]"
@@ -418,90 +421,31 @@ export const PinGateModal: React.FC<PinGateModalProps> = ({
           </p>
         </div>
 
-        {/* SAPAAN TAMU + TOMBOL BUKA UNDANGAN / KOTAK PIN */}
+        {/* SAPAAN TAMU + TOMBOL BUKA UNDANGAN */}
         <div className="w-full anim-cover-bottom">
-          {!isPinBoxVisible ? (
-            <div className="space-y-3">
-              <div className="text-[#FAF3E8] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
-                <p className="font-serif-jawa italic text-sm sm:text-base">
-                  Kepada Bapak/Ibu/Saudara/i
+          <div className="space-y-3">
+            <div className="text-[#FAF3E8] drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+              <p className="font-serif-jawa italic text-sm sm:text-base">Kepada Bapak/Ibu/Saudara/i</p>
+              {displayName ? (
+                <p className="font-serif-jawa text-2xl sm:text-3xl font-semibold text-[#F3E5AB] mt-1 leading-snug">
+                  {displayName}
                 </p>
-                {urlGuest ? (
-                  <p className="font-serif-jawa text-2xl sm:text-3xl font-semibold text-[#F3E5AB] mt-1 leading-snug">
-                    {urlGuest.namaTamu}
-                  </p>
-                ) : isVerifyingPin ? (
-                  <p className="text-xs text-[#FAF3E8]/80 mt-1">Memuat nama tamu...</p>
-                ) : null}
-                <p className="font-serif-jawa italic text-sm sm:text-base mt-1">Di Tempat</p>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleOpenCoverClick}
-                className="anim-phase1-cta mx-auto px-6 py-2.5 rounded-full font-semibold text-xs sm:text-sm tracking-[0.08em] inline-flex items-center justify-center gap-2 cursor-pointer bg-gradient-to-r from-[#6E121D] via-[#8B1C29] to-[#590D16] text-[#FAF3E8] border border-[#D4AF37]/80 shadow-[0_8px_25px_rgba(0,0,0,0.55)] hover:brightness-110 transition"
-              >
-                <MailOpen className="w-4 h-4 text-[#F3E5AB]" />
-                <span>Buka Undangan</span>
-              </button>
+              ) : isLoadingGuest ? (
+                <p className="text-xs text-[#FAF3E8]/80 mt-1">Memuat nama tamu...</p>
+              ) : null}
+              <p className="font-serif-jawa italic text-sm sm:text-base mt-1">Di Tempat</p>
             </div>
-          ) : (
-            /* KOTAK INPUT PIN */
-            <div className="rounded-2xl p-4 text-left border bg-[#FAF3E8]/96 border-[#D4AF37]/70 text-[#2B0910] shadow-[0_18px_50px_rgba(0,0,0,0.7)] animate-[archPhotoPopIn_0.3s_cubic-bezier(0.16,1,0.3,1)_forwards]">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-1.5 text-[#8B1C29]">
-                  <Lock className="w-3.5 h-3.5" />
-                  <span className="text-[11px] uppercase tracking-[0.18em] font-semibold">
-                    Masukkan PIN Undangan
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPinBoxVisible(false);
-                    setErrorMsg('');
-                  }}
-                  className="text-xs flex items-center gap-1 text-[#5C232C] hover:text-[#2B0910] transition-colors cursor-pointer"
-                >
-                  <ArrowLeft className="w-3 h-3" />
-                  Kembali
-                </button>
-              </div>
 
-              <form onSubmit={handleVerifyPin} className="space-y-3">
-                <div className="relative">
-                  <KeyRound className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#8B1C29]" />
-                  <input
-                    type="text"
-                    value={pinInput}
-                    onChange={(e) => {
-                      setPinInput(e.target.value.toUpperCase());
-                      setErrorMsg('');
-                    }}
-                    placeholder="Ketik Kode PIN Anda"
-                    maxLength={12}
-                    autoFocus
-                    className="w-full rounded-lg outline-none py-2.5 pl-10 pr-4 text-center font-mono-code text-base tracking-[0.22em] uppercase transition-colors bg-white border border-[#8B1C29]/45 focus:border-[#8B1C29] text-[#2B0910] placeholder:text-[#6D343E]/50 placeholder:tracking-normal placeholder:font-sans"
-                  />
-                </div>
-
-                {errorMsg && (
-                  <p className="text-xs text-[#B71C1C] bg-[#B71C1C]/10 border border-[#B71C1C]/30 rounded-lg px-3 py-2 text-center">
-                    {errorMsg}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isVerifyingPin}
-                  className="w-full py-3 px-5 rounded-xl font-semibold text-xs sm:text-sm uppercase tracking-[0.15em] flex items-center justify-center gap-2 cursor-pointer bg-gradient-to-r from-[#6E121D] via-[#8B1C29] to-[#590D16] text-[#FAF3E8] border border-[#D4AF37]/65 shadow-md disabled:opacity-60"
-                >
-                  <span>{isVerifyingPin ? 'Memeriksa Kode PIN...' : 'Buka Gerbang Undangan'}</span>
-                  <ArrowRight className="w-4 h-4 text-[#F3E5AB]" />
-                </button>
-              </form>
-            </div>
-          )}
+            <button
+              type="button"
+              onClick={handleOpenCoverClick}
+              disabled={isOpening}
+              className="anim-phase1-cta mx-auto px-6 py-2.5 rounded-full font-semibold text-xs sm:text-sm tracking-[0.08em] inline-flex items-center justify-center gap-2 cursor-pointer bg-gradient-to-r from-[#6E121D] via-[#8B1C29] to-[#590D16] text-[#FAF3E8] border border-[#D4AF37]/80 shadow-[0_8px_25px_rgba(0,0,0,0.55)] hover:brightness-110 transition disabled:opacity-80"
+            >
+              <MailOpen className="w-4 h-4 text-[#F3E5AB]" />
+              <span>{isOpening ? 'Membuka...' : 'Buka Undangan'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

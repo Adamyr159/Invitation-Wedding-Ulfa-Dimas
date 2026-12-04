@@ -255,10 +255,16 @@ export default function App() {
   const [wishFilter, setWishFilter] = useState<'all' | 'Hadir' | 'Berhalangan'>('all');
   const [wishSubmittedMsg, setWishSubmittedMsg] = useState<string>('');
 
+  // Tamu dari daftar (link ?pin=) -> nama & kuota dari sheet. Tamu umum -> nama diisi sendiri.
+  const isListedGuest = activeGuest.pin !== '-';
+  const hasGuestName = activeGuest.namaTamu !== PLACEHOLDER_GUEST.namaTamu;
+  const [rsvpName, setRsvpName] = useState<string>('');
+
   useEffect(() => {
-    const isPlaceholder = activeGuest.pin === PLACEHOLDER_GUEST.pin;
-    setGiftSender(isPlaceholder ? '' : activeGuest.namaTamu);
-    setWishSender(isPlaceholder ? '' : activeGuest.namaTamu);
+    const nama = activeGuest.namaTamu !== PLACEHOLDER_GUEST.namaTamu ? activeGuest.namaTamu : '';
+    setGiftSender(nama);
+    setWishSender(nama);
+    setRsvpName(nama);
     setRsvpCount(Math.min(2, Math.max(1, activeGuest.kuotaMaksimal)));
   }, [activeGuest]);
 
@@ -366,12 +372,14 @@ export default function App() {
   const handleRsvpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const currentNotes = rsvpNotes.trim() || '-';
+    const namaVal = (isListedGuest ? activeGuest.namaTamu : rsvpName).trim();
+    if (!namaVal) return;
     setRsvpSubmittedMsg('Menyimpan konfirmasi kehadiran...');
     setRsvpNotes('');
 
     const res = await submitRsvpToSpreadsheet({
       pin: activeGuest.pin,
-      namaTamu: activeGuest.namaTamu,
+      namaTamu: namaVal,
       statusKehadiran: rsvpStatus,
       jumlahHadir: rsvpStatus === 'Hadir' ? rsvpCount : 0,
       sesiAcara: rsvpStatus === 'Hadir' ? rsvpSession : '-',
@@ -381,7 +389,7 @@ export default function App() {
     setRsvpConfirmedStatus(rsvpStatus);
     setRsvpSubmittedMsg(
       res.message ||
-        `Terima kasih ${activeGuest.namaTamu}, konfirmasi kehadiran (${rsvpStatus}) Anda telah tercatat.`
+        `Terima kasih ${namaVal}, konfirmasi kehadiran (${rsvpStatus}) Anda telah tercatat.`
     );
     setTimeout(() => setRsvpSubmittedMsg(''), 6000);
   };
@@ -667,12 +675,14 @@ export default function App() {
                   Kepada Yth. Bapak / Ibu / Saudara / i:
                 </p>
                 <h3 className="font-serif-jawa text-2xl sm:text-3xl font-semibold text-[#F5EFE6] mt-1.5">
-                  {activeGuest.namaTamu}
+                  {hasGuestName ? activeGuest.namaTamu : 'Tamu Undangan'}
                 </h3>
-                <p className="text-xs sm:text-sm text-[#B8A898] mt-1">
-                  Kuota undangan:{' '}
-                  <span className="text-[#F3E5AB] font-semibold">{activeGuest.kuotaMaksimal} orang</span>
-                </p>
+                {isListedGuest && (
+                  <p className="text-xs sm:text-sm text-[#B8A898] mt-1">
+                    Kuota undangan:{' '}
+                    <span className="text-[#F3E5AB] font-semibold">{activeGuest.kuotaMaksimal} orang</span>
+                  </p>
+                )}
               </div>
             </div>
 
@@ -950,7 +960,9 @@ export default function App() {
               <div className="mt-6 p-5 rounded-2xl bg-[#15100C]/90 border border-[#D4AF37]/25 space-y-3">
                 <div className="flex items-center justify-between gap-3 text-xs">
                   <span className="text-[#B8A898]">Nama Tamu Undangan</span>
-                  <span className="font-medium text-[#F5EFE6] text-right">{activeGuest.namaTamu}</span>
+                  <span className="font-medium text-[#F5EFE6] text-right">
+                    {hasGuestName ? activeGuest.namaTamu : 'Silakan isi nama di form'}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between gap-3 text-xs">
                   <span className="text-[#B8A898]">Kuota Undangan</span>
@@ -962,13 +974,29 @@ export default function App() {
             <div className="lg:col-span-7 bg-[#15100C]/95 border border-[#D4AF37]/25 rounded-2xl p-6 sm:p-8" {...rv('right', 150)}>
               <form onSubmit={handleRsvpSubmit} className="space-y-5">
                 <div>
-                  <label className="block text-xs text-[#B8A898] mb-1.5">Nama Tamu (Terisi Otomatis)</label>
-                  <input
-                    type="text"
-                    value={activeGuest.namaTamu}
-                    readOnly
-                    className="w-full px-4 py-3 rounded-xl bg-[#0D0A08]/80 border border-[#D4AF37]/25 text-[#F3E5AB] text-sm font-medium cursor-not-allowed"
-                  />
+                  {isListedGuest ? (
+                    <>
+                      <label className="block text-xs text-[#B8A898] mb-1.5">Nama Tamu (Terisi Otomatis)</label>
+                      <input
+                        type="text"
+                        value={activeGuest.namaTamu}
+                        readOnly
+                        className="w-full px-4 py-3 rounded-xl bg-[#0D0A08]/80 border border-[#D4AF37]/25 text-[#F3E5AB] text-sm font-medium cursor-not-allowed"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <label className="block text-xs text-[#B8A898] mb-1.5">Nama Tamu</label>
+                      <input
+                        type="text"
+                        value={rsvpName}
+                        onChange={(e) => setRsvpName(e.target.value)}
+                        placeholder="Tulis nama Anda"
+                        required
+                        className={inputClass}
+                      />
+                    </>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
